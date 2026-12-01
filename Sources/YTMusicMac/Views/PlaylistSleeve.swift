@@ -39,14 +39,15 @@ struct SleeveAlbum: Identifiable {
 struct SleeveHeader<Content: View>: View {
     let artworkURL: URL?
     var videoID: String? = nil
+    var compact = false
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 0) {
-                content().padding(24).frame(minWidth: 255, maxWidth: .infinity, alignment: .leading)
+                content().padding(compact ? 14 : 24).frame(minWidth: 255, maxWidth: .infinity, alignment: .leading)
                 if artworkURL != nil || videoID != nil {
-                    Color.clear.frame(minWidth: 205, maxWidth: .infinity, minHeight: 225)
+                    Color.clear.frame(minWidth: 205, maxWidth: .infinity, minHeight: compact ? 144 : 225)
                         .overlay {
                             GeometryReader { box in
                                 ArtworkView(url: artworkURL, size: box.size.height, width: box.size.width,

@@ -80,7 +80,12 @@ struct MusicSurface: View {
     }
 
     private func channel(_ base: Double, _ sample: UInt8?, _ amount: Double) -> Double {
-        (base + ((sample.map(Double.init) ?? base) - base) * amount) / 255
+        guard let sample, let cover else { return base / 255 }
+        // Dark pigments need a little lift to keep their hue visible on both surfaces.
+        let low = Double(min(cover.red, cover.green, cover.blue))
+        let spread = Double(max(cover.red, cover.green, cover.blue)) - low
+        let pigment = 32 + 190 * (Double(sample) - low) / max(80, spread)
+        return (base + (pigment - base) * amount) / 255
     }
 }
 

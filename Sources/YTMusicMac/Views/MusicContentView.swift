@@ -389,11 +389,12 @@ private struct CollectionTracksView: View {
 
     private var sleeve: some View {
         GeometryReader { content in
+            let compact = content.size.height < 550
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: compact ? 12 : 24) {
                     SleeveHeader(artworkURL: playlistArtwork ?? allTracks.first?.remoteArtworkURL,
-                                 videoID: playlistArtwork == nil ? allTracks.first?.remoteArtworkVideoID : nil) {
-                        VStack(alignment: .leading, spacing: 12) {
+                                 videoID: playlistArtwork == nil ? allTracks.first?.remoteArtworkVideoID : nil, compact: compact) {
+                        VStack(alignment: .leading, spacing: compact ? 6 : 12) {
                             Text("Playlist").font(.subheadline).foregroundStyle(.secondary)
                             collectionHeading
                             ViewThatFits(in: .horizontal) {
@@ -409,7 +410,7 @@ private struct CollectionTracksView: View {
                         layout = .tracks
                     }
                     PaginationView(session: session)
-                }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
+                }.padding(compact ? 14 : 22).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
