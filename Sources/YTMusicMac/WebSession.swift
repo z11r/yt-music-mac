@@ -13,8 +13,11 @@ enum SessionPolicy {
 
     static func musicCookies(_ cookies: [HTTPCookie], now: Date = Date()) -> [HTTPCookie] {
         cookies.filter {
-            let domain = $0.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-            return (domain == "youtube.com" || domain == "music.youtube.com") && $0.isSecure &&
+            // The native client reuses this header for every /youtubei/v1/ endpoint.
+            // A host-only parent cookie or a cookie for one page must stay in WebKit.
+            let domain = $0.domain.lowercased()
+            return [".youtube.com", "music.youtube.com", ".music.youtube.com"].contains(domain) &&
+                ["/", "/youtubei", "/youtubei/", "/youtubei/v1", "/youtubei/v1/"].contains($0.path) && $0.isSecure &&
                 ($0.expiresDate.map { $0 > now } ?? true) &&
                 !$0.value.contains(where: { $0 == "\r" || $0 == "\n" || $0 == ";" })
         }.sorted { $0.name < $1.name }

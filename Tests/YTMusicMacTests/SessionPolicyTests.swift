@@ -15,8 +15,8 @@ struct SessionPolicyTests {
 
     @Test func cookiesAreLimitedToApplicableSecureUnexpiredYouTubeDomains() {
         let now = Date(timeIntervalSince1970: 100)
-        func cookie(domain: String, secure: Bool = true, expires: Date? = nil) -> HTTPCookie {
-            var properties: [HTTPCookiePropertyKey: Any] = [.name: "test", .value: "sample", .domain: domain, .path: "/"]
+        func cookie(domain: String, path: String = "/", secure: Bool = true, expires: Date? = nil) -> HTTPCookie {
+            var properties: [HTTPCookiePropertyKey: Any] = [.name: "test", .value: "sample", .domain: domain, .path: path]
             if secure { properties[.secure] = "TRUE" }
             if let expires { properties[.expires] = expires }
             return HTTPCookie(properties: properties)!
@@ -26,5 +26,11 @@ struct SessionPolicyTests {
                        cookie(domain: ".youtube.com", secure: false),
                        cookie(domain: ".youtube.com", expires: now.addingTimeInterval(-1))]
         #expect(SessionPolicy.musicCookies(cookies, now: now).count == 2)
+        for path in ["/", "/youtubei", "/youtubei/", "/youtubei/v1", "/youtubei/v1/"] {
+            #expect(SessionPolicy.musicCookies([cookie(domain: ".music.youtube.com", path: path)], now: now).count == 1)
+        }
+        let pageCookies = [cookie(domain: "youtube.com"), cookie(domain: ".youtube.com", path: "/account"),
+                           cookie(domain: "music.youtube.com", path: "/youtubei/v1/browse")]
+        #expect(SessionPolicy.musicCookies(pageCookies, now: now).isEmpty)
     }
 }
