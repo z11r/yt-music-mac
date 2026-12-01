@@ -38,6 +38,18 @@ struct QueueView: View {
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             .padding(16)
+            if session.currentTrack != nil && !isFiltering {
+                HStack(spacing: 10) {
+                    PlaybackCoverView(session: session, size: 46)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Current song").font(.caption).foregroundStyle(.secondary)
+                        Text(session.currentTrack?.title ?? "").font(.headline).lineLimit(1)
+                        Text(session.currentTrack?.artist ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }.accessibilityElement(children: .combine)
+                .padding(.horizontal, 16).padding(.bottom, 12)
+            }
             HStack(spacing: 16) {
                 ShuffleButton(session: session)
                 RepeatButton(session: session)
@@ -99,6 +111,7 @@ struct QueueView: View {
                 }
             }
             .listStyle(.inset)
+            .scrollContentBackground(.hidden)
             .accessibilityLabel("Playback queue")
             .contextMenu(forSelectionType: UUID.self) { ids in
                 if !ids.isEmpty {
@@ -136,6 +149,7 @@ struct QueueView: View {
                 InlineMessage(message: message)
             }
         }
+        .background { MusicSurface(.panel) }
         .modifier(QueueSongDropTarget(session: session))
         .onChange(of: session.queue.entries.map(\.id)) {
             selection.formIntersection(visibleIDs)

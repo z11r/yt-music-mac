@@ -190,7 +190,7 @@ struct YTMusicMacApp: App {
         Window("Now Playing", id: "now-playing") {
             surface { ExpandedPlayerView(session: session) }
         }
-        .defaultSize(width: 520, height: 700)
+        .defaultSize(width: 1020, height: 660)
         .startupWindowPolicy(startupPreferences.launchPolicy)
         Window("Lyrics", id: "lyrics") {
             surface { LyricsPanel(session: session) }

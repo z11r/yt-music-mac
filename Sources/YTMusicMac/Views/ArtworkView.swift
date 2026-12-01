@@ -5,10 +5,13 @@ import SwiftUI
 struct ArtworkView: View {
     let url: URL?
     var size: CGFloat = 176
+    var width: CGFloat?
+    var decodeSize: CGFloat?
     var isArtist = false
     /// A song's video ID, used for YouTube's public frame thumbnail when the
     /// service returned no artwork.
     var videoID: String?
+    var reportColor: ((PlaybackCoverColor) -> Void)?
     @Environment(\.allowsProfileArtworkLoading) private var allowsLoading
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -16,7 +19,7 @@ struct ArtworkView: View {
 
     private var request: ArtworkRequest {
         ArtworkRequest(url: url, videoID: videoID,
-                       pixels: min(512, max(64, Int((size * displayScale).rounded(.up)))))
+                       pixels: min(512, max(64, Int(((decodeSize ?? size) * displayScale).rounded(.up)))))
     }
 
     /// Artist portraits are round; other artwork gets corners that scale down for small rows.
@@ -40,15 +43,25 @@ struct ArtworkView: View {
                     .foregroundStyle(.tertiary)
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: width ?? size, height: size)
         .clipShape(shape)
         .accessibilityHidden(true)
         .task(id: ProfileArtworkRequest(request: request, allowsLoading: allowsLoading)) {
-            guard allowsLoading, ArtworkCache.cached(request) == nil,
-                  let artwork = await ArtworkCache.shared.image(for: request),
-                  !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-                loaded = LoadedArtwork(request: request, artwork: artwork)
+            guard allowsLoading, loaded?.request != request else { return }
+            if let cached = ArtworkCache.cached(request) {
+                loaded = LoadedArtwork(request: request, artwork: cached)
+            } else if let fresh = await ArtworkCache.shared.image(for: request), !Task.isCancelled {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                    loaded = LoadedArtwork(request: request, artwork: fresh)
+                }
+            }
+        }
+        .background {
+            if allowsLoading, let artwork, let reportColor {
+                Color.clear.allowsHitTesting(false).task(id: request) {
+                    guard let color = await artwork.coverColor(), !Task.isCancelled else { return }
+                    reportColor(PlaybackCoverColor(url: request.url, videoID: request.videoID, color: color))
+                }
             }
         }
     }
@@ -82,8 +95,10 @@ private struct LoadedArtwork {
     let artwork: DecodedArtwork
 }
 
-final class DecodedArtwork: @unchecked Sendable {
-    let image: CGImage
+actor DecodedArtwork {
+    nonisolated let image: CGImage
+    private lazy var color = ArtworkColors.sample(image)
+    func coverColor() -> CustomAccentRGB? { color }
     init(_ image: CGImage) { self.image = image }
 }
 

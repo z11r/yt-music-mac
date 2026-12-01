@@ -6,50 +6,106 @@ struct ExpandedPlayerView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                ArtworkView(url: session.currentTrack?.remoteArtworkURL, size: 280,
-                            videoID: session.currentTrack?.remoteArtworkVideoID)
-                    .accessibilityHidden(true)
-                VStack(spacing: 8) {
-                    Text(session.currentTrack?.title ?? AppLocalization.text("Choose a Song"))
-                        .font(.title.bold()).multilineTextAlignment(.center)
-                        .textSelection(.enabled).accessibilityAddTraits(.isHeader)
-                    Text(session.currentTrack?.artist ?? AppLocalization.text("Open your library or search for music."))
-                        .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        .textSelection(.enabled)
-                    if let track = session.currentTrack {
-                        HStack {
-                            ExplicitContentBadge(track: track)
-                            TrackMetadataMenu(track: track, session: session)
-                            TrackRatingMenu(session: session, track: track)
-                            MusicLinkActions(track: track)
+        GeometryReader { geometry in
+            let wide = geometry.size.width >= 760
+            let side: CGFloat = wide ? (geometry.size.width >= 1000 ? 430 : 320) : 228
+            VStack(spacing: 0) {
+                ScrollView {
+                    Group {
+                        if wide {
+                            HStack(alignment: .center, spacing: 38) {
+                                PlaybackCoverView(session: session, size: side)
+                                listeningControls
+                            }
+                        } else {
+                            VStack(spacing: 22) {
+                                PlaybackCoverView(session: session, size: side)
+                                listeningControls
+                            }
                         }
                     }
+                    .padding(wide ? 32 : 20)
+                    .frame(maxWidth: 1140)
+                    .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 65))
                 }
-                SeekView(session: session)
-                HStack(spacing: 32) {
-                    ShuffleButton(session: session)
-                    TransportButtons(session: session)
-                    RepeatButton(session: session)
+                Divider()
+                HStack(spacing: 14) {
+                    Button("Open Main Window", systemImage: "macwindow") { openWindow(id: "main") }
+                    Button("Lyrics", systemImage: "text.quote") { openWindow(id: "lyrics") }
+                        .disabled(session.currentTrack == nil)
+                    Button("Mini-Player", systemImage: "pip") { openWindow(id: "mini-player") }
+                    Spacer()
+                    VolumeView(session: session).frame(width: wide ? 140 : 100)
+                    AudioOutputPicker().frame(width: 22, height: 22)
                 }
-                HStack(spacing: 16) {
-                    VolumeView(session: session)
-                    AudioOutputPicker().frame(width: 24, height: 24)
-                }
-                CompactPlayerDestinations(session: session)
-                Button("Open Main Window", systemImage: "macwindow") { openWindow(id: "main") }
-                RadioStatusView(session: session)
-                if let message = session.player.errorMessage {
-                    InlineMessage(message: message, actionTitle: "Retry", action: session.retryPlayback)
-                }
+                .labelStyle(.iconOnly).buttonStyle(.borderless)
+                .padding(.horizontal, 22).frame(height: 54)
+                .background { MusicSurface(.player) }
             }
-            .padding(28)
-            .frame(maxWidth: 620)
-            .frame(maxWidth: .infinity)
         }
         .frame(minWidth: 390, minHeight: 520)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background { MusicSurface(.feature) }
+    }
+
+    private var listeningControls: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Listening Room", systemImage: "waveform")
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(session.currentTrack?.title ?? AppLocalization.text("Choose a Song"))
+                    .font(.system(size: 40, weight: .semibold)).lineLimit(3)
+                    .textSelection(.enabled).accessibilityAddTraits(.isHeader)
+                Text(session.currentTrack?.artist ?? AppLocalization.text("Open your library or search for music."))
+                    .font(.title3).foregroundStyle(.secondary).textSelection(.enabled)
+                if let track = session.currentTrack {
+                    HStack {
+                        if let album = track.album { Text(verbatim: album).font(.callout).foregroundStyle(.secondary).lineLimit(1) }
+                        ExplicitContentBadge(track: track)
+                        TrackMetadataMenu(track: track, session: session)
+                        TrackRatingMenu(session: session, track: track)
+                        MusicLinkActions(track: track)
+                    }
+                }
+            }
+            SeekView(session: session)
+            HStack(spacing: 28) {
+                ShuffleButton(session: session)
+                TransportButtons(session: session)
+                RepeatButton(session: session)
+            }.frame(maxWidth: .infinity)
+            Divider().padding(.vertical, 4)
+            HStack {
+                Text("Up Next").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("View Queue") { openWindow(id: "queue") }.buttonStyle(.borderless)
+            }
+            let upcoming = session.queue.upcomingEntries.prefix(3)
+            if upcoming.isEmpty {
+                Text("No upcoming songs").foregroundStyle(.secondary)
+            }
+            ForEach(upcoming) { entry in
+                Button {
+                    session.selectQueueEntry(entry.id)
+                } label: {
+                    HStack(spacing: 10) {
+                        ArtworkView(url: entry.track.remoteArtworkURL, size: 32, videoID: entry.track.remoteArtworkVideoID)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.track.title).font(.headline).lineLimit(1)
+                            Text(entry.track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer()
+                        if let duration = entry.track.duration {
+                            Text(verbatim: playbackTime(duration)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityHint("Play song")
+            }
+            RadioStatusView(session: session)
+            if let message = session.player.errorMessage {
+                InlineMessage(message: message, actionTitle: "Retry", action: session.retryPlayback)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

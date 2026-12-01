@@ -75,7 +75,28 @@ other keys go to the field. Filters above the results limit them to songs,
 videos, albums, artists, community playlists, or featured playlists. The chosen
 filter applies to later searches until someone changes it.
 
+## Playlist views
+
+Sleeve shows the playlist cover, playback actions and albums from the loaded
+tracks. Choose a cover to open its service album. When only the album name is
+available, the cover opens matching tracks in Track Index. The view picker
+remembers the choice for each profile. Home also features an album or playlist
+when its response includes suitable artwork.
+
+Track Index displays title, artist, album and duration. In narrow panes the
+artist moves below the title. Switching to Track Index in a playlist opens the
+queue inspector. Use Show Queue or Hide Queue to control it separately. The
+waveform or pause symbol identifies the current song. Selecting a row exposes
+Play Next and Add to Queue without changing playback.
+
 ## Appearance
+
+Choose System, Light or Dark in Settings → Appearance. **Use artwork colors**
+tints music backgrounds with a color from the playing cover. Turn it off for
+neutral backgrounds. Control accent is a separate preference. Missing or
+monochrome artwork uses the neutral palette. Increase Contrast and Reduce
+Transparency use opaque system surfaces.
+
 
 Support automatic, light, and dark appearance. Use semantic foreground and
 background colors, with album art supplying most of the color. Keep toolbar symbols
@@ -101,6 +122,11 @@ play/pause, previous, next, track identity, and queue access at the minimum size
 move secondary actions into a menu before controls overlap.
 
 ## Playback and secondary windows
+
+Open Now Playing from the player to enter Listening Room. Its wide layout
+places the cover beside the transport and the next three queue entries.
+Narrow windows stack the same controls. Select an upcoming song to play that
+occurrence, or open the full queue to rearrange it.
 
 The player's Lyrics button opens a readable native panel for the selected
 recording. It requests lyrics only from YouTube Music while the panel is open.

@@ -35,7 +35,7 @@ struct MusicContentView: View {
             if session.destination.isUploadDestination { UploadBrowserControls(session: session); Divider() }
             content
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background { MusicSurface(.canvas) }
     }
 
     private var content: some View {
@@ -82,7 +82,7 @@ struct MusicContentView: View {
                 .background(.bar)
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background { MusicSurface(.canvas) }
     }
 
     private var showsDiscoveryCategories: Bool {
@@ -121,6 +121,18 @@ struct MusicContentView: View {
                     }
                     Button("Refresh", systemImage: "arrow.clockwise", action: session.reload)
                         .labelStyle(.iconOnly).buttonStyle(.borderless).help("Refresh this page")
+                }
+                if session.destination == .home, let feature = homeFeature(in: page) {
+                    SleeveHeader(artworkURL: feature.artworkURL) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(feature.kind == .album ? "Album" : "Playlist").font(.subheadline).foregroundStyle(.secondary)
+                            Text(feature.title).font(.system(.largeTitle, design: .serif).weight(.medium))
+                                .lineLimit(3).accessibilityAddTraits(.isHeader)
+                            if let subtitle = feature.subtitle { Text(subtitle).foregroundStyle(.secondary).lineLimit(2) }
+                            Button("Open", systemImage: "arrow.right") { session.activate(.collection(feature)) }
+                                .buttonStyle(.borderedProminent)
+                        }
+                    }
                 }
                 ArtistAboutButton(session: session)
                 UnavailableMusicNotice(page: page)
@@ -188,6 +200,15 @@ struct MusicContentView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 176, maximum: 220), spacing: 20)],
                       alignment: .leading, spacing: 26) { content }
         }
+    }
+
+    private func homeFeature(in page: MusicPage) -> MusicCollection? {
+        func cover(_ item: MusicItem) -> MusicCollection? {
+            guard case let .collection(value) = item, value.kind == .album || value.kind == .playlist,
+                  value.artworkURL != nil else { return nil }
+            return value
+        }
+        return page.sections.lazy.flatMap(\.items).compactMap(cover).first ?? page.items.lazy.compactMap(cover).first
     }
 
     private var unavailable: some View {
@@ -387,6 +408,15 @@ private struct CollectionTracksView: View {
     @State private var showsDescription = false
     @State private var presentedContributors: PlaylistContributorsPresentation?
 
+    @AppStorage private var layout: PlaylistLayout
+
+    init(session: AppSession, page: MusicPage, presentEditor: @escaping (LibraryEditorRequest) -> Void) {
+        self.session = session
+        self.page = page
+        self.presentEditor = presentEditor
+        _layout = AppStorage(wrappedValue: .sleeve, PlaylistLayout.preferenceKey, store: session.preferences)
+    }
+
     private typealias Row = CollectionDisplayRow
     private var allTracks: [Track] { CollectionPresentation.tracks(in: page) }
     private var rows: [Row] {
@@ -396,11 +426,68 @@ private struct CollectionTracksView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 18) {
+            if isPlaylist {
+                Picker("Playlist view", selection: $layout) {
+                    Text("Sleeve").tag(PlaylistLayout.sleeve)
+                    Text("Track Index").tag(PlaylistLayout.tracks)
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 200)
+                .onChange(of: layout) { if layout == .tracks { session.showsQueue = true } }
+                .padding(.vertical, 8)
+            }
+            if isPlaylist && layout == .sleeve {
+                sleeve
+            } else {
+                trackIndex
+            }
+        }
+        .onChange(of: session.collectionFilter) { selection.removeAll() }
+        .onChange(of: session.destination) { selection.removeAll(); showsDescription = false; presentedContributors = nil }
+        .onChange(of: session.accountGeneration) { showsDescription = false; presentedContributors = nil }
+        .onChange(of: page.collectionHeader) { presentedContributors = nil }
+        .onChange(of: session.collectionDisplayOrder) { selection.removeAll() }
+    }
+
+    private var playlistArtwork: URL? {
+        if case let .collection(value) = session.destination { return value.artworkURL }
+        return nil
+    }
+
+    private var sleeve: some View {
+        GeometryReader { content in
+            let compact = content.size.height < 550
+            ScrollView {
+                VStack(alignment: .leading, spacing: compact ? 12 : 24) {
+                    SleeveHeader(artworkURL: playlistArtwork ?? allTracks.first?.remoteArtworkURL,
+                                 videoID: playlistArtwork == nil ? allTracks.first?.remoteArtworkVideoID : nil, compact: compact) {
+                        VStack(alignment: .leading, spacing: compact ? 6 : 12) {
+                            Text("Playlist").font(.subheadline).foregroundStyle(.secondary)
+                            collectionHeading
+                            ViewThatFits(in: .horizontal) {
+                                collectionButtonRow(compact: false)
+                                collectionButtonRow(compact: true)
+                            }
+                            .disabled(session.isLoadingMore || session.collectionPlayback.isLoading)
+                        }
+                    }
+                    CollectionPlaybackStatus(session: session)
+                    PlaylistAlbumShelf(tracks: allTracks, width: content.size.width - 44, session: session) { title in
+                        session.collectionFilter = title
+                        layout = .tracks
+                    }
+                    PaginationView(session: session)
+                }.padding(compact ? 14 : 22).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private var trackIndex: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .bottom, spacing: 20) {
                         if case let .collection(value) = session.destination {
-                            ArtworkView(url: value.artworkURL, size: 120)
+                            ArtworkView(url: value.artworkURL, size: 92)
                         }
                         collectionHeading.frame(minWidth: 220, alignment: .leading)
                         Spacer(minLength: 0)
@@ -429,7 +516,7 @@ private struct CollectionTracksView: View {
                     Picker("Sort Loaded Songs", selection: $session.collectionDisplayOrder) {
                         ForEach(CollectionDisplayOrder.allCases, id: \.self) { order in Text(order.title).tag(order) }
                     }
-                    .pickerStyle(.menu).fixedSize()
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
                     .help("Sorts loaded songs. Play All uses service order.")
                     Menu {
                         Button("Play Selected") { session.playTracks(selectedTracks) }
@@ -449,77 +536,109 @@ private struct CollectionTracksView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            .padding(24)
-            Table(rows, selection: $selection) {
-                TableColumn("Title") { row in
-                    HStack(spacing: 10) {
-                        ArtworkView(url: row.track.remoteArtworkURL, size: 36, videoID: row.track.remoteArtworkVideoID)
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 5) {
-                                Text(row.track.title).fontWeight(.medium).lineLimit(1)
-                                ExplicitContentBadge(track: row.track)
-                            }
-                            ContentOriginBadge(isUploaded: row.track.origin == .upload)
-                            if let episode = row.track.episode {
-                                Text(episode.publishedText ?? AppLocalization.text("Episode")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                            Text(row.track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            .padding(.horizontal, 20).padding(.vertical, 12)
+            GeometryReader { detail in
+                trackTable(wide: detail.size.width >= 610)
+                    .accessibilityLabel("Songs in \(session.destination.title)")
+                    .contextMenu(forSelectionType: Int.self) { ids in
+                        let tracks = rows.filter { ids.contains($0.id) }.map(\.track)
+                        if !tracks.isEmpty {
+                            songActions(for: tracks, ids: ids)
                         }
-                        Spacer(minLength: 0)
+                    } primaryAction: { ids in
+                        if let first = rows.firstIndex(where: { ids.contains($0.id) }) {
+                            session.playTracks(rows.map(\.track), startingAt: first)
+                        }
                     }
-                    .padding(.vertical, 4)
-                    .modifier(SongDragSource(tracks: selection.contains(row.id) ? selectedTracks : [row.track],
-                                             scope: session.libraryEditingScope))
-                    .accessibilityElement(children: .combine)
-                    .help("\(row.track.title) — \(row.track.artist)")
-                    .accessibilityActions {
-                        Button("Play") { session.play(row.track) }
-                        Button("Play Next") { session.playNext([row.track]) }
-                        Button("Add to Queue") { session.addToQueue([row.track]) }
-                        if row.track.isCatalogSong { Button("Start Radio") { session.startRadio(from: row.track) } }
-                        TrackRatingActions(session: session, track: row.track)
-                        TrackMetadataActions(track: row.track, session: session)
-                        reorderActions(for: [row.id])
+                    .overlay {
+                        if rows.isEmpty {
+                            ContentUnavailableView(session.collectionFilter.isEmpty ? "No Songs Yet" : "No Matching Songs",
+                                systemImage: "music.note.list",
+                                description: Text(session.collectionFilter.isEmpty ? "This collection has no songs to show." : "Try a different title, artist, or album."))
+                        }
                     }
-                }.width(min: 190, ideal: 300)
-                TableColumn("Time") { row in
-                    Text(row.track.duration.map(playbackTime) ?? "—")
-                        .monospacedDigit().foregroundStyle(.secondary)
-                }.width(55)
-                TableColumn("Actions") { row in
-                    Menu { songActions(for: [row.track], ids: [row.id]) } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .accessibilityLabel("Actions for \(row.track.title)")
-                    .help("Song Actions")
-                }.width(60)
             }
-            .accessibilityLabel("Songs in \(session.destination.title)")
-            .contextMenu(forSelectionType: Int.self) { ids in
-                let tracks = rows.filter { ids.contains($0.id) }.map(\.track)
-                if !tracks.isEmpty {
-                    songActions(for: tracks, ids: ids)
-                }
-            } primaryAction: { ids in
-                if let first = rows.firstIndex(where: { ids.contains($0.id) }) {
-                    session.playTracks(rows.map(\.track), startingAt: first)
-                }
+            if !selection.isEmpty {
+                HStack {
+                    Text("\(selection.count) selected").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Play Next", systemImage: "text.insert") { session.playNext(selectedTracks) }
+                    Button("Add to Queue", systemImage: "text.append") { session.addToQueue(selectedTracks) }
+                }.buttonStyle(.borderless).padding(.horizontal, 16).padding(.vertical, 6)
             }
-            .overlay {
-                if rows.isEmpty {
-                    ContentUnavailableView(session.collectionFilter.isEmpty ? "No Songs Yet" : "No Matching Songs",
-                        systemImage: "music.note.list",
-                        description: Text(session.collectionFilter.isEmpty ? "This collection has no songs to show." : "Try a different title, artist, or album."))
-                }
-            }
-            PaginationView(session: session).padding(12)
+            PaginationView(session: session).padding(6)
         }
-        .onChange(of: session.collectionFilter) { selection.removeAll() }
-        .onChange(of: session.destination) { selection.removeAll(); showsDescription = false; presentedContributors = nil }
-        .onChange(of: session.accountGeneration) { showsDescription = false; presentedContributors = nil }
-        .onChange(of: page.collectionHeader) { presentedContributors = nil }
-        .onChange(of: session.collectionDisplayOrder) { selection.removeAll() }
+    }
+
+    @ViewBuilder private func trackTable(wide: Bool) -> some View {
+        let currentID = session.currentTrack?.id
+        if wide {
+            Table(rows, selection: $selection) {
+                TableColumn("Title") { row in trackCell(row, compact: false, currentID: currentID) }.width(min: 145, ideal: 260)
+                TableColumn("Artist") { Text($0.track.artist).lineLimit(1) }.width(min: 95, ideal: 150)
+                TableColumn("Album") { Text($0.track.album ?? "—").foregroundStyle(.secondary).lineLimit(1) }
+                    .width(min: 90, ideal: 145)
+                TableColumn("Time") { row in durationCell(row) }.width(50)
+                TableColumn("Actions") { row in rowActionsMenu(row) }.width(60)
+            }
+        } else {
+            Table(rows, selection: $selection) {
+                TableColumn("Title") { row in trackCell(row, compact: true, currentID: currentID) }.width(min: 120, ideal: 260)
+                TableColumn("Time") { row in durationCell(row) }.width(50)
+                TableColumn("Actions") { row in rowActionsMenu(row) }.width(60)
+            }
+        }
+    }
+
+    private func rowActionsMenu(_ row: Row) -> some View {
+        Menu { songActions(for: [row.track], ids: [row.id]) } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("Actions for \(row.track.title)")
+        .help("Song Actions")
+    }
+
+    private func durationCell(_ row: Row) -> some View {
+        Text(row.track.duration.map(playbackTime) ?? "—").monospacedDigit().foregroundStyle(.secondary)
+    }
+
+    private func trackCell(_ row: Row, compact: Bool, currentID: String?) -> some View {
+        HStack(spacing: 10) {
+            if row.track.id == currentID {
+                Image(systemName: session.player.isPlaying ? "waveform" : "pause.fill")
+                    .frame(width: 25).accessibilityLabel("Current song")
+            } else {
+                Text(verbatim: String(row.id + 1)).font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary).frame(width: 25)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Text(row.track.title).fontWeight(.medium).lineLimit(1)
+                    ExplicitContentBadge(track: row.track)
+                }
+                ContentOriginBadge(isUploaded: row.track.origin == .upload)
+                if let episode = row.track.episode {
+                    Text(episode.publishedText ?? AppLocalization.text("Episode")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if compact { Text(row.track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 3)
+        .modifier(SongDragSource(tracks: selection.contains(row.id) ? selectedTracks : [row.track],
+                                 scope: session.libraryEditingScope))
+        .accessibilityElement(children: .combine)
+        .help("\(row.track.title) — \(row.track.artist)")
+        .accessibilityActions {
+            Button("Play") { session.play(row.track) }
+            Button("Play Next") { session.playNext([row.track]) }
+            Button("Add to Queue") { session.addToQueue([row.track]) }
+            if row.track.isCatalogSong { Button("Start Radio") { session.startRadio(from: row.track) } }
+            TrackRatingActions(session: session, track: row.track)
+            TrackMetadataActions(track: row.track, session: session)
+            reorderActions(for: [row.id])
+        }
     }
 
     @ViewBuilder private func songActions(for tracks: [Track], ids: Set<Int>) -> some View {
@@ -638,7 +757,9 @@ private struct CollectionTracksView: View {
 
     private var collectionHeading: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(session.destination.title).font(.largeTitle.bold()).lineLimit(3)
+            Text(session.destination.title)
+                .font(isPlaylist && layout == .sleeve ? .system(size: 39, weight: .medium, design: .serif) : .largeTitle.bold())
+                .lineLimit(3)
                 .accessibilityAddTraits(.isHeader).help(session.destination.title)
             if let subtitle = collectionSubtitle {
                 Text(verbatim: subtitle).foregroundStyle(.secondary).lineLimit(2)

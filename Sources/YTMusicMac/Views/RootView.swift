@@ -6,6 +6,9 @@ import YouTubeMusic
 
 struct RootView: View {
     @Bindable var session: AppSession
+    @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    @State private var compactWindow = false
+    @State private var wideVisibility: NavigationSplitViewVisibility = .automatic
     @State private var isSearchPresented = false
     @FocusState private var isSearchFocused: Bool
     @State private var searchWindow = SearchWindowReference()
@@ -13,7 +16,7 @@ struct RootView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NavigationSplitView {
+            NavigationSplitView(columnVisibility: $columnVisibility) {
                 List(selection: destinationSelection) {
                     Section("Browse") {
                         Label("Home", systemImage: "house").tag(MusicDestination.home)
@@ -65,10 +68,6 @@ struct RootView: View {
                     Button("Account", systemImage: session.account.isSignedIn ? "person.crop.circle.fill" : "person.crop.circle",
                            action: session.openAccount)
                         .help(session.account.isSignedIn ? "Your YouTube Music account" : "Sign in to YouTube Music")
-                    Button(session.showsQueue ? "Hide Queue" : "Show Queue", systemImage: "list.bullet") {
-                        session.showsQueue.toggle()
-                    }
-                    .accessibilityValue(session.showsQueue ? "Shown" : "Hidden")
                 }
             }
             .inspector(isPresented: $session.showsQueue) {
@@ -83,6 +82,22 @@ struct RootView: View {
             PlayerBar(session: session)
         }
         .frame(minWidth: 860, minHeight: 600)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 1000 } action: { compact in
+            guard compactWindow != compact else { return }
+            compactWindow = compact
+            if compact {
+                wideVisibility = columnVisibility
+                columnVisibility = .detailOnly
+            } else {
+                columnVisibility = wideVisibility
+            }
+        }
+        .onChange(of: session.showsQueue) {
+            if compactWindow && session.showsQueue { columnVisibility = .detailOnly }
+        }
+        .onChange(of: columnVisibility) {
+            if compactWindow && columnVisibility == .all { session.showsQueue = false }
+        }
         .background(SearchWindowAnchor(reference: searchWindow).frame(width: 0, height: 0))
         .background(SearchSuggestionsAttachment(session: session))
         .focusedSceneValue(\.focusMusicSearch, searchAction)

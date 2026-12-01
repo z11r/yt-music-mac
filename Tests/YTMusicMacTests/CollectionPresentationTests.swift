@@ -15,6 +15,17 @@ struct CollectionPresentationTests {
         #expect(CollectionPresentation.rows(in: page, matching: "", order: .serviceOrder).map(\.id) == [0, 1, 2])
     }
 
+    @Test func sleeveUsesServiceIdentityAndKeepsUnlinkedAlbumsDistinctByArtist() {
+        var first = track("a", "First", artist: "One", album: "Same name")
+        first.albumReference = .init(id: "album-a", title: "Same name")
+        var alternate = first
+        alternate.artist = "Guest"
+        let unlinked = track("b", "Second", artist: "Two", album: "Same name")
+        let other = track("c", "Third", artist: "Three", album: "Same name")
+        #expect(SleeveAlbum.albums(in: [first, alternate, unlinked, other, track("d", "Unknown")]).map(\.id) ==
+            [.service("album-a"), .label("Same name", "Two"), .label("Same name", "Three")])
+    }
+
     @Test func filteringIncludesAlbumAndPreservesTheOriginalOrdinal() {
         let a = track("a", "First", artist: "Singer", album: "Record")
         let b = track("b", "Second", artist: "Other", album: "Different")

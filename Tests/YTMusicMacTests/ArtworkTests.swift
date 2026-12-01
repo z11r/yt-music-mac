@@ -103,6 +103,23 @@ struct ArtworkTests {
 
     private enum Shade: Equatable { case white, black, blue, other }
 
+    @Test func coverColorUsesTheDominantHueAndSkipsNeutralCovers() throws {
+        let neutral = try png(width: 30, height: 30) { _ in }
+        let mixed = try png(width: 30, height: 30) { context in
+            context.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 20, height: 30))
+            context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+            context.fill(CGRect(x: 20, y: 0, width: 10, height: 30))
+        }
+        let neutralImage = try #require(ArtworkDecoder.squareImage(from: neutral, pixels: 30, letterboxed: false))
+        let mixedImage = try #require(ArtworkDecoder.squareImage(from: mixed, pixels: 30, letterboxed: false))
+        #expect(ArtworkColors.sample(neutralImage) == nil)
+        let tone = try #require(ArtworkColors.sample(mixedImage))
+        #expect(tone.blue > 240)
+        #expect(tone.red < 15)
+        #expect(Int(tone.blue) - Int(tone.green) > 150)
+    }
+
     /// A white PNG drawn with a top-left origin.
     private func png(width: Int, height: Int, draw: (CGContext) -> Void) throws -> Data {
         let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
