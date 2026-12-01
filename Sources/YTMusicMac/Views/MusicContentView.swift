@@ -387,27 +387,29 @@ private struct CollectionTracksView: View {
     }
 
     private var sleeve: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                SleeveHeader(artworkURL: playlistArtwork ?? allTracks.first?.remoteArtworkURL,
-                             videoID: playlistArtwork == nil ? allTracks.first?.remoteArtworkVideoID : nil) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Playlist").font(.subheadline).foregroundStyle(.secondary)
-                        collectionHeading
-                        ViewThatFits(in: .horizontal) {
-                            collectionButtonRow(compact: false)
-                            collectionButtonRow(compact: true)
+        GeometryReader { content in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    SleeveHeader(artworkURL: playlistArtwork ?? allTracks.first?.remoteArtworkURL,
+                                 videoID: playlistArtwork == nil ? allTracks.first?.remoteArtworkVideoID : nil) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Playlist").font(.subheadline).foregroundStyle(.secondary)
+                            collectionHeading
+                            ViewThatFits(in: .horizontal) {
+                                collectionButtonRow(compact: false)
+                                collectionButtonRow(compact: true)
+                            }
+                            .disabled(session.isLoadingMore || session.collectionPlayback.isLoading)
                         }
-                        .disabled(session.isLoadingMore || session.collectionPlayback.isLoading)
                     }
-                }
-                CollectionPlaybackStatus(session: session)
-                PlaylistAlbumShelf(tracks: allTracks, session: session) { title in
-                    session.collectionFilter = title
-                    layout = .tracks
-                }
-                PaginationView(session: session)
-            }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
+                    CollectionPlaybackStatus(session: session)
+                    PlaylistAlbumShelf(tracks: allTracks, width: content.size.width - 44, session: session) { title in
+                        session.collectionFilter = title
+                        layout = .tracks
+                    }
+                    PaginationView(session: session)
+                }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 

@@ -5,6 +5,8 @@ import SwiftUI
 struct ArtworkView: View {
     let url: URL?
     var size: CGFloat = 176
+    var width: CGFloat?
+    var decodeSize: CGFloat?
     var isArtist = false
     /// A song's video ID, used for YouTube's public frame thumbnail when the
     /// service returned no artwork.
@@ -17,7 +19,7 @@ struct ArtworkView: View {
 
     private var request: ArtworkRequest {
         ArtworkRequest(url: url, videoID: videoID,
-                       pixels: min(512, max(64, Int((size * displayScale).rounded(.up)))))
+                       pixels: min(512, max(64, Int(((decodeSize ?? size) * displayScale).rounded(.up)))))
     }
 
     /// Artist portraits are round; other artwork gets corners that scale down for small rows.
@@ -41,13 +43,15 @@ struct ArtworkView: View {
                     .foregroundStyle(.tertiary)
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: width ?? size, height: size)
         .clipShape(shape)
         .accessibilityHidden(true)
         .task(id: ProfileArtworkRequest(request: request, allowsLoading: allowsLoading, reportsColor: reportColor != nil)) {
             guard allowsLoading else { return }
             let decoded: DecodedArtwork
-            if let cached = ArtworkCache.cached(request) {
+            if let loaded, loaded.request == request {
+                decoded = loaded.artwork
+            } else if let cached = ArtworkCache.cached(request) {
                 decoded = cached
             } else {
                 guard let fresh = await ArtworkCache.shared.image(for: request), !Task.isCancelled else { return }
