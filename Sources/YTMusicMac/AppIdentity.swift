@@ -10,7 +10,11 @@ enum AppIdentity {
     static var resourceBundle: Bundle {
         if let url = Bundle.main.url(forResource: "YTMusicMac_YTMusicMac", withExtension: "bundle"),
            let bundle = Bundle(url: url) { return bundle }
+        #if YTM_PACKAGED_APP
+        return Bundle.main
+        #else
         return Bundle.module
+        #endif
     }
     static let displayName = "YT Music for Mac"
     static let releaseIdentifier = "io.github.z11r.ytmusicmac"

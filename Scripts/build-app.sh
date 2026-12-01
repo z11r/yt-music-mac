@@ -54,6 +54,7 @@ for architecture in "${architectures[@]}"; do
   # Name the protocols used by this app and request the sidecars with both engines.
   build_args=(--package-path "$project_dir" --scratch-path "$scratch" --configuration "$configuration"
               --arch "$architecture" --product YTMusicMac --jobs 1 --disable-keychain --disable-netrc
+              -Xswiftc -DYTM_PACKAGED_APP
               -Xswiftc -emit-const-values
               -Xswiftc -Xfrontend -Xswiftc -const-gather-protocols-file
               -Xswiftc -Xfrontend -Xswiftc "$script_dir/app-intent-protocols.json")
