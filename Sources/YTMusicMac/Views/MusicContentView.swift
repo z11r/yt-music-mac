@@ -122,6 +122,18 @@ struct MusicContentView: View {
                     Button("Refresh", systemImage: "arrow.clockwise", action: session.reload)
                         .labelStyle(.iconOnly).buttonStyle(.borderless).help("Refresh this page")
                 }
+                if session.destination == .home, let feature = homeFeature(in: page) {
+                    SleeveHeader(artworkURL: feature.artworkURL) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(feature.kind == .album ? "Album" : "Playlist").font(.subheadline).foregroundStyle(.secondary)
+                            Text(feature.title).font(.system(.largeTitle, design: .serif).weight(.medium))
+                                .lineLimit(3).accessibilityAddTraits(.isHeader)
+                            if let subtitle = feature.subtitle { Text(subtitle).foregroundStyle(.secondary).lineLimit(2) }
+                            Button("Open", systemImage: "arrow.right") { session.activate(.collection(feature)) }
+                                .buttonStyle(.borderedProminent)
+                        }
+                    }
+                }
                 ArtistAboutButton(session: session)
                 UnavailableMusicNotice(page: page)
                 if page.sections.isEmpty && page.items.isEmpty {
@@ -178,6 +190,15 @@ struct MusicContentView: View {
             }
             .padding(28)
         }
+    }
+
+    private func homeFeature(in page: MusicPage) -> MusicCollection? {
+        func cover(_ item: MusicItem) -> MusicCollection? {
+            guard case let .collection(value) = item, value.kind == .album || value.kind == .playlist,
+                  value.artworkURL != nil else { return nil }
+            return value
+        }
+        return page.sections.lazy.flatMap(\.items).compactMap(cover).first ?? page.items.lazy.compactMap(cover).first
     }
 
     private var unavailable: some View {
@@ -321,6 +342,15 @@ private struct CollectionTracksView: View {
     @State private var showsDescription = false
     @State private var presentedContributors: PlaylistContributorsPresentation?
 
+    @AppStorage private var layout: PlaylistLayout
+
+    init(session: AppSession, page: MusicPage, presentEditor: @escaping (LibraryEditorRequest) -> Void) {
+        self.session = session
+        self.page = page
+        self.presentEditor = presentEditor
+        _layout = AppStorage(wrappedValue: .sleeve, PlaylistLayout.preferenceKey, store: session.preferences)
+    }
+
     private typealias Row = CollectionDisplayRow
     private var allTracks: [Track] { CollectionPresentation.tracks(in: page) }
     private var rows: [Row] {
@@ -329,6 +359,59 @@ private struct CollectionTracksView: View {
     private var selectedTracks: [Track] { rows.filter { selection.contains($0.id) }.map(\.track) }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if isPlaylist {
+                Picker("Playlist view", selection: $layout) {
+                    Text("Sleeve").tag(PlaylistLayout.sleeve)
+                    Text("Track Index").tag(PlaylistLayout.tracks)
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 200)
+                .padding(.vertical, 8)
+            }
+            if isPlaylist && layout == .sleeve {
+                sleeve
+            } else {
+                trackIndex
+            }
+        }
+        .onChange(of: session.collectionFilter) { selection.removeAll() }
+        .onChange(of: session.destination) { selection.removeAll(); showsDescription = false; presentedContributors = nil }
+        .onChange(of: session.accountGeneration) { showsDescription = false; presentedContributors = nil }
+        .onChange(of: page.collectionHeader) { presentedContributors = nil }
+        .onChange(of: session.collectionDisplayOrder) { selection.removeAll() }
+    }
+
+    private var playlistArtwork: URL? {
+        if case let .collection(value) = session.destination { return value.artworkURL }
+        return nil
+    }
+
+    private var sleeve: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                SleeveHeader(artworkURL: playlistArtwork ?? allTracks.first?.remoteArtworkURL,
+                             videoID: playlistArtwork == nil ? allTracks.first?.remoteArtworkVideoID : nil) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Playlist").font(.subheadline).foregroundStyle(.secondary)
+                        collectionHeading
+                        ViewThatFits(in: .horizontal) {
+                            collectionButtonRow(compact: false)
+                            collectionButtonRow(compact: true)
+                        }
+                        .disabled(session.isLoadingMore || session.collectionPlayback.isLoading)
+                    }
+                }
+                CollectionPlaybackStatus(session: session)
+                PlaylistAlbumShelf(tracks: allTracks, session: session) { title in
+                    session.collectionFilter = title
+                    layout = .tracks
+                }
+                PaginationView(session: session)
+            }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var trackIndex: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 18) {
                 ViewThatFits(in: .horizontal) {
@@ -453,11 +536,6 @@ private struct CollectionTracksView: View {
             }
             PaginationView(session: session).padding(12)
         }
-        .onChange(of: session.collectionFilter) { selection.removeAll() }
-        .onChange(of: session.destination) { selection.removeAll(); showsDescription = false; presentedContributors = nil }
-        .onChange(of: session.accountGeneration) { showsDescription = false; presentedContributors = nil }
-        .onChange(of: page.collectionHeader) { presentedContributors = nil }
-        .onChange(of: session.collectionDisplayOrder) { selection.removeAll() }
     }
 
     private var canQueueCollection: Bool { !allTracks.isEmpty || page.continuation != nil }
@@ -558,7 +636,9 @@ private struct CollectionTracksView: View {
 
     private var collectionHeading: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(session.destination.title).font(.largeTitle.bold()).lineLimit(3)
+            Text(session.destination.title)
+                .font(isPlaylist && layout == .sleeve ? .system(size: 39, weight: .medium, design: .serif) : .largeTitle.bold())
+                .lineLimit(3)
                 .accessibilityAddTraits(.isHeader).help(session.destination.title)
             if let subtitle = collectionSubtitle {
                 Text(verbatim: subtitle).foregroundStyle(.secondary).lineLimit(2)

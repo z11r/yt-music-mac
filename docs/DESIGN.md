@@ -75,6 +75,14 @@ other keys go to the field. Filters above the results limit them to songs,
 videos, albums, artists, community playlists, or featured playlists. The chosen
 filter applies to later searches until someone changes it.
 
+## Playlist views
+
+Sleeve shows the playlist cover, playback actions and albums from the loaded
+tracks. Choose a cover to open its service album. When only the album name is
+available, the cover opens matching tracks in Track Index. The view picker
+remembers the choice for each profile. Home also features an album or playlist
+when its response includes suitable artwork.
+
 ## Appearance
 
 Choose System, Light or Dark in Settings → Appearance. **Use artwork colors**

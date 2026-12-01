@@ -1088,3 +1088,11 @@
 "Up Next" = "À suivre";
 "View Queue" = "Afficher la file d’attente";
 "No upcoming songs" = "Aucun morceau à suivre";
+"Playlist view" = "Présentation de la playlist";
+"Sleeve" = "Pochette";
+"Track Index" = "Liste des pistes";
+"No album information" = "Aucune information sur les albums";
+"Open Track Index to see the songs in this playlist." = "Ouvrez la liste des pistes pour voir les morceaux de cette playlist.";
+"Albums in this playlist" = "Albums de cette playlist";
+"Filter loaded songs by album" = "Filtrer les morceaux chargés par album";
+"Open album" = "Ouvrir l’album";

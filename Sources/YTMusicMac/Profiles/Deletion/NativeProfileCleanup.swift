@@ -156,6 +156,7 @@ enum ProfilePreferenceCleanup {
             if booleans.contains(key) { guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return false }; continue }
             switch key {
             case "volume": guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite, (0...1).contains(number.doubleValue) else { return false }
+            case PlaylistLayout.preferenceKey: guard let value = value as? String, PlaylistLayout(rawValue: value) != nil else { return false }
             case "appearance": guard let value = value as? String, ["system", "light", "dark"].contains(value) else { return false }
             case NativeControlAccent.preferenceKey: guard let value = value as? String, NativeControlAccent(rawValue: value) != nil else { return false }
             case CustomControlAccent.preferenceKey: guard CustomControlAccent(storedValue: value) != nil else { return false }
