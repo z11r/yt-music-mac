@@ -35,6 +35,20 @@ final class MusicSearchLiveTests: XCTestCase {
         }
     }
 
+    func testPodcastCatalogFiltersReturnShowsAndPlayableEpisodes() async throws {
+        guard ProcessInfo.processInfo.environment["YTM_RUN_NETWORK_TESTS"] == "1" else {
+            throw XCTSkip("Set YTM_RUN_NETWORK_TESTS=1 to run anonymous service checks.")
+        }
+        let client = YouTubeMusicClient()
+        let shows = try await client.search(query: "science", filter: .podcasts)
+        XCTAssertFalse(shows.items.isEmpty)
+        XCTAssertTrue(shows.items.allSatisfy { kind($0) == .podcast })
+        let episodes = try await client.search(query: "science", filter: .episodes)
+        XCTAssertFalse(episodes.items.isEmpty)
+        XCTAssertEqual(episodes.tracks.count, episodes.items.count)
+        XCTAssertTrue(episodes.tracks.allSatisfy { $0.contentKind == .podcastEpisode })
+    }
+
     func testAnonymousSuggestions() async throws {
         guard ProcessInfo.processInfo.environment["YTM_RUN_NETWORK_TESTS"] == "1" else {
             throw XCTSkip("Set YTM_RUN_NETWORK_TESTS=1 to run anonymous service checks.")

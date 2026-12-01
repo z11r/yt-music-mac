@@ -114,6 +114,8 @@ extension MusicSearchFilter {
         case .artists: AppLocalization.text("Artists")
         case .communityPlaylists: AppLocalization.text("Community Playlists")
         case .featuredPlaylists: AppLocalization.text("Featured Playlists")
+        case .podcasts: AppLocalization.text("Podcasts")
+        case .episodes: AppLocalization.text("Episodes")
         }
     }
 }

@@ -5,7 +5,7 @@ import Foundation
 /// Limits a search to one kind of result. A filtered search returns a single
 /// shelf that continues page by page; the unfiltered search returns mixed shelves.
 public enum MusicSearchFilter: String, CaseIterable, Hashable, Sendable {
-    case all, songs, videos, albums, artists, communityPlaylists, featuredPlaylists
+    case all, songs, videos, albums, artists, communityPlaylists, featuredPlaylists, podcasts, episodes
 
     /// The search request's `params` value. The unfiltered search sends none.
     var params: String? {
@@ -17,6 +17,8 @@ public enum MusicSearchFilter: String, CaseIterable, Hashable, Sendable {
         case .artists: "EgWKAQIgAWoMEA4QChADEAQQCRAF"
         case .communityPlaylists: "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU="
         case .featuredPlaylists: "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU="
+        case .podcasts: "EgWKAQJQAWoSEAUQAxAQEAkQERAEEBUQChAO"
+        case .episodes: "EgWKAQJIAWoSEAUQAxAQEAkQERAEEBUQChAO"
         }
     }
 }

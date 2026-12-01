@@ -1,5 +1,9 @@
 # Podcasts
 
+Choose Podcasts in catalog search to find shows, or Episodes to find individual
+episodes. Catalog search is available while signed out. Your Library searches
+the signed-in account’s saved items separately.
+
 Podcasts opens the service's discovery page. Your Podcasts and Saved Episodes
 read the signed-in account's library. Podcast show cards open paged episode
 lists. Episodes use the existing playback owner and retain separate queue

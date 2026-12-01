@@ -33,6 +33,8 @@ final class MusicSearchTests: XCTestCase {
             "EgWKAQIgAWoMEA4QChADEAQQCRAF",
             "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU=",
             "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU=",
+            "EgWKAQJQAWoSEAUQAxAQEAkQERAEEBUQChAO",
+            "EgWKAQJIAWoSEAUQAxAQEAkQERAEEBUQChAO",
         ])
         XCTAssertTrue(requests.allSatisfy { $0.value(forHTTPHeaderField: "Cookie") == nil })
     }
