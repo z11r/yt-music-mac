@@ -46,22 +46,22 @@ struct ArtworkView: View {
         .frame(width: width ?? size, height: size)
         .clipShape(shape)
         .accessibilityHidden(true)
-        .task(id: ProfileArtworkRequest(request: request, allowsLoading: allowsLoading, reportsColor: reportColor != nil)) {
-            guard allowsLoading else { return }
-            let decoded: DecodedArtwork
-            if let loaded, loaded.request == request {
-                decoded = loaded.artwork
-            } else if let cached = ArtworkCache.cached(request) {
-                decoded = cached
-            } else {
-                guard let fresh = await ArtworkCache.shared.image(for: request), !Task.isCancelled else { return }
-                decoded = fresh
+        .task(id: ProfileArtworkRequest(request: request, allowsLoading: allowsLoading)) {
+            guard allowsLoading, loaded?.request != request else { return }
+            if let cached = ArtworkCache.cached(request) {
+                loaded = LoadedArtwork(request: request, artwork: cached)
+            } else if let fresh = await ArtworkCache.shared.image(for: request), !Task.isCancelled {
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
                     loaded = LoadedArtwork(request: request, artwork: fresh)
                 }
             }
-            if let reportColor, let color = await decoded.coverColor(), !Task.isCancelled {
-                reportColor(PlaybackCoverColor(url: request.url, videoID: request.videoID, color: color))
+        }
+        .background {
+            if allowsLoading, let artwork, let reportColor {
+                Color.clear.allowsHitTesting(false).task(id: request) {
+                    guard let color = await artwork.coverColor(), !Task.isCancelled else { return }
+                    reportColor(PlaybackCoverColor(url: request.url, videoID: request.videoID, color: color))
+                }
             }
         }
     }
@@ -70,7 +70,6 @@ struct ArtworkView: View {
 private struct ProfileArtworkRequest: Hashable {
     let request: ArtworkRequest
     let allowsLoading: Bool
-    let reportsColor: Bool
 }
 
 private struct ProfileArtworkLoadingKey: EnvironmentKey { static let defaultValue = true }
