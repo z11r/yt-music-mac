@@ -9,6 +9,7 @@ struct ArtworkView: View {
     /// A song's video ID, used for YouTube's public frame thumbnail when the
     /// service returned no artwork.
     var videoID: String?
+    var reportColor: ((PlaybackCoverColor) -> Void)?
     @Environment(\.allowsProfileArtworkLoading) private var allowsLoading
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -43,12 +44,20 @@ struct ArtworkView: View {
         .frame(width: size, height: size)
         .clipShape(shape)
         .accessibilityHidden(true)
-        .task(id: ProfileArtworkRequest(request: request, allowsLoading: allowsLoading)) {
-            guard allowsLoading, ArtworkCache.cached(request) == nil,
-                  let artwork = await ArtworkCache.shared.image(for: request),
-                  !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-                loaded = LoadedArtwork(request: request, artwork: artwork)
+        .task(id: ProfileArtworkRequest(request: request, allowsLoading: allowsLoading, reportsColor: reportColor != nil)) {
+            guard allowsLoading else { return }
+            let decoded: DecodedArtwork
+            if let cached = ArtworkCache.cached(request) {
+                decoded = cached
+            } else {
+                guard let fresh = await ArtworkCache.shared.image(for: request), !Task.isCancelled else { return }
+                decoded = fresh
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                    loaded = LoadedArtwork(request: request, artwork: fresh)
+                }
+            }
+            if let reportColor, let color = await decoded.coverColor(), !Task.isCancelled {
+                reportColor(PlaybackCoverColor(url: request.url, videoID: request.videoID, color: color))
             }
         }
     }
@@ -57,6 +66,7 @@ struct ArtworkView: View {
 private struct ProfileArtworkRequest: Hashable {
     let request: ArtworkRequest
     let allowsLoading: Bool
+    let reportsColor: Bool
 }
 
 private struct ProfileArtworkLoadingKey: EnvironmentKey { static let defaultValue = true }
@@ -82,8 +92,10 @@ private struct LoadedArtwork {
     let artwork: DecodedArtwork
 }
 
-final class DecodedArtwork: @unchecked Sendable {
-    let image: CGImage
+actor DecodedArtwork {
+    nonisolated let image: CGImage
+    private lazy var color = ArtworkColors.sample(image)
+    func coverColor() -> CustomAccentRGB? { color }
     init(_ image: CGImage) { self.image = image }
 }
 

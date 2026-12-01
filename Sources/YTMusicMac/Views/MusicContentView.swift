@@ -35,7 +35,7 @@ struct MusicContentView: View {
             if session.destination.isUploadDestination { UploadBrowserControls(session: session); Divider() }
             content
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background { MusicSurface(.canvas) }
     }
 
     private var content: some View {
@@ -82,7 +82,7 @@ struct MusicContentView: View {
                 .background(.bar)
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background { MusicSurface(.canvas) }
     }
 
     private var showsDiscoveryCategories: Bool {

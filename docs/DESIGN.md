@@ -77,6 +77,13 @@ filter applies to later searches until someone changes it.
 
 ## Appearance
 
+Choose System, Light or Dark in Settings → Appearance. **Use artwork colors**
+tints music backgrounds with a color from the playing cover. Turn it off for
+neutral backgrounds. Control accent is a separate preference. Missing or
+monochrome artwork uses the neutral palette. Increase Contrast and Reduce
+Transparency use opaque system surfaces.
+
+
 Support automatic, light, and dark appearance. Use semantic foreground and
 background colors, with album art supplying most of the color. Keep toolbar symbols
 monochrome unless color conveys a state. Selection, focus, and disabled states must

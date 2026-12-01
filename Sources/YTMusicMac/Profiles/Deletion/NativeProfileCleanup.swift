@@ -147,7 +147,7 @@ import WebKit
     }
 }
 enum ProfilePreferenceCleanup {
-    static let booleans: Set<String> = ["autoplay", "cacheLibraryMetadata", "persistsLocalQueue", "persistsEpisodeProgress", "keepsMiniPlayerOnTop", "showsSongChangeNotifications", "sessionRestoreBlocked", "spotlightLibraryEnabled", "onDeviceCommandInterpretationEnabled", NativeHaptics.preferenceKey]
+    static let booleans: Set<String> = ["autoplay", "cacheLibraryMetadata", "persistsLocalQueue", "persistsEpisodeProgress", "keepsMiniPlayerOnTop", "showsSongChangeNotifications", "sessionRestoreBlocked", "spotlightLibraryEnabled", "onDeviceCommandInterpretationEnabled", NativeHaptics.preferenceKey, ArtworkColors.preferenceKey]
     static func accepts(_ values: [String: Any]) -> Bool {
         guard values.count <= 32 else { return false }
         if values[NativeControlAccent.preferenceKey] as? String == NativeControlAccent.custom.rawValue,

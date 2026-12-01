@@ -12,7 +12,6 @@ func playbackTime(_ interval: TimeInterval) -> String {
 struct PlayerBar: View {
     @Bindable var session: AppSession
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,8 +23,8 @@ struct PlayerBar: View {
                 InlineMessage(message: message, actionTitle: "Dismiss", action: session.player.videoPresentation.clearMessage)
             }
             HStack(spacing: 20) {
-                TrackIdentityView(session: session, artworkSize: 50)
-                    .frame(width: 215, alignment: .leading)
+                TrackIdentityView(session: session, artworkSize: 56)
+                    .frame(width: 240, alignment: .leading)
                 VStack(spacing: 6) {
                     HStack(spacing: 18) {
                         ShuffleButton(session: session)
@@ -60,10 +59,7 @@ struct PlayerBar: View {
             EpisodeControlsView(session: session)
             SponsorBlockPlayerAction(session: session)
         }
-        .background {
-            if reduceTransparency { Color(nsColor: .windowBackgroundColor) }
-            else { Rectangle().fill(.bar) }
-        }
+        .background { MusicSurface(.player) }
     }
 }
 
@@ -73,7 +69,7 @@ struct TrackIdentityView: View {
 
     var body: some View {
         HStack(spacing: 11) {
-            ArtworkView(url: session.currentTrack?.remoteArtworkURL, size: artworkSize, videoID: session.currentTrack?.remoteArtworkVideoID)
+            PlaybackCoverView(session: session, size: artworkSize)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 5) {
                     Text(session.currentTrack?.title ?? AppLocalization.text("Choose a song"))
@@ -118,9 +114,10 @@ struct TransportButtons: View {
             Button(action: session.togglePlayback) {
                 Image(systemName: session.player.isPlaying || session.player.isBuffering ? "pause.fill" : "play.fill")
                     .font(.system(size: prominent ? 18 : 15, weight: .semibold))
-                    .frame(width: prominent ? 34 : 26, height: prominent ? 34 : 26)
+                    .foregroundStyle(prominent ? AnyShapeStyle(.background) : AnyShapeStyle(.primary))
+                    .frame(width: prominent ? 40 : 26, height: prominent ? 40 : 26)
                     .background {
-                        if prominent { Circle().fill(.primary.opacity(0.07)) }
+                        if prominent { Circle().fill(.primary) }
                     }
             }
             .accessibilityLabel(session.player.isPlaying || session.player.isBuffering ? "Pause" : "Play")
@@ -318,7 +315,7 @@ struct MiniPlayerView: View {
         }
         .padding(20)
         .frame(minWidth: 350, idealWidth: 390, maxWidth: 520)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background { MusicSurface(.player) }
         .background(WindowLevelSetter(level: MiniPlayerWindowLevel.level(keepsOnTop: keepsOnTop)).frame(width: 0, height: 0))
     }
 }

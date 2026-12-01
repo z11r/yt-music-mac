@@ -1082,3 +1082,5 @@
 "The saved custom accent is unsupported. It is retained until you explicitly replace it with Apply." = "L’accentuation personnalisée enregistrée n’est pas prise en charge. Elle est conservée jusqu’à son remplacement explicite avec Appliquer.";
 
 "Apply" = "Appliquer";
+"Use artwork colors" = "Utiliser les couleurs de la pochette";
+"Tint music backgrounds using the current song’s cover." = "Teinter les arrière-plans avec les couleurs de la pochette du morceau en cours.";

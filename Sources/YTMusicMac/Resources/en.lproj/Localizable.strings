@@ -1082,3 +1082,5 @@
 "The saved custom accent is unsupported. It is retained until you explicitly replace it with Apply." = "The saved custom accent is unsupported. It is retained until you explicitly replace it with Apply.";
 
 "Apply" = "Apply";
+"Use artwork colors" = "Use artwork colors";
+"Tint music backgrounds using the current song’s cover." = "Tint music backgrounds using the current song’s cover.";

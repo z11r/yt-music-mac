@@ -99,6 +99,7 @@ struct QueueView: View {
                 }
             }
             .listStyle(.inset)
+            .scrollContentBackground(.hidden)
             .accessibilityLabel("Playback queue")
             .contextMenu(forSelectionType: UUID.self) { ids in
                 if !ids.isEmpty {
@@ -136,6 +137,7 @@ struct QueueView: View {
                 InlineMessage(message: message)
             }
         }
+        .background { MusicSurface(.panel) }
         .modifier(QueueSongDropTarget(session: session))
         .onChange(of: session.queue.entries.map(\.id)) {
             selection.formIntersection(visibleIDs)

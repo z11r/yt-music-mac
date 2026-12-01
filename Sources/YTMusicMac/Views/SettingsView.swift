@@ -6,6 +6,7 @@ struct SettingsView: View {
     var playbackBindings: PlaybackShortcutBindings? = nil
     var profiles: AppProfileOwner<NativeAppProfileRuntime>? = nil
     var startupPreferences: StartupWindowPreferences? = nil
+    @AppStorage(ArtworkColors.preferenceKey) private var usesArtworkColors = true
     @AppStorage("appearance") private var appearance = "system"
     @Environment(\.openWindow) private var openWindow
     @State private var isSigningOut = false
@@ -18,6 +19,7 @@ struct SettingsView: View {
         self.session = session; self.songNotifications = songNotifications
         self.playbackBindings = playbackBindings; self.profiles = profiles
         self.startupPreferences = startupPreferences
+        _usesArtworkColors = AppStorage(wrappedValue: true, ArtworkColors.preferenceKey, store: session.preferences)
         _appearance = AppStorage(wrappedValue: "system", "appearance", store: session.preferences)
     }
 
@@ -33,6 +35,8 @@ struct SettingsView: View {
                     Text("Dark").tag("dark")
                 }
                 .pickerStyle(.segmented)
+                Toggle("Use artwork colors", isOn: $usesArtworkColors)
+                    .help("Tint music backgrounds using the current song’s cover.")
                 NativeAccentSettingsView(session: session)
             }
             NativeHapticsSettingsView(session: session)

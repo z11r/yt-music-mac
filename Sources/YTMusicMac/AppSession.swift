@@ -168,6 +168,7 @@ final class AppSession {
     private(set) var libraryEditMessage: String?
     private(set) var libraryEditingScope = UUID()
     private(set) var sceneCheckRevision = 0
+    var playbackCoverColor: PlaybackCoverColor?
     var searchText = ""
     private(set) var searchScope: NativeSearchScope = .catalog
     var librarySearchFilter: MusicLibrarySearchFilter = .songs {
