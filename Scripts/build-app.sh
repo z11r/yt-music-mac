@@ -37,9 +37,11 @@ mkdir -p "$project_dir/.build/app-bundles"
 build_dir="$(mktemp -d "$project_dir/.build/app-bundles/$configuration-$variant.XXXXXX")"
 app_name="YT Music for Mac"
 bundle_identifier="io.github.z11r.ytmusicmac"
+music_link_scheme="ytmusicmac"
 if [[ "$configuration" == debug ]]; then
   app_name="$app_name Debug"
   bundle_identifier="$bundle_identifier.debug"
+  music_link_scheme="ytmusicmac-debug"
 fi
 bundle="$build_dir/$app_name.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources" "$bundle/Contents/Frameworks"
@@ -48,12 +50,22 @@ executables=()
 resource_source=""
 for architecture in "${architectures[@]}"; do
   scratch="$build_dir/work-$architecture"
+  # Older SwiftPM versions do not enable App Intents constant extraction themselves.
+  # Name the protocols used by this app and request the sidecars with both engines.
   build_args=(--package-path "$project_dir" --scratch-path "$scratch" --configuration "$configuration"
-              --arch "$architecture" --product YTMusicMac --jobs 2 --disable-keychain --disable-netrc)
+              --arch "$architecture" --product YTMusicMac --jobs 1 --disable-keychain --disable-netrc
+              -Xswiftc -DYTM_PACKAGED_APP
+              -Xswiftc -emit-const-values
+              -Xswiftc -Xfrontend -Xswiftc -const-gather-protocols-file
+              -Xswiftc -Xfrontend -Xswiftc "$script_dir/app-intent-protocols.json")
   MACOSX_DEPLOYMENT_TARGET=14.0 "$script_dir/with-xcode.sh" xcrun swift build "${build_args[@]}" >&2
   bin_path="$(MACOSX_DEPLOYMENT_TARGET=14.0 "$script_dir/with-xcode.sh" xcrun swift build "${build_args[@]}" --show-bin-path)"
   [[ -x "$bin_path/YTMusicMac" ]] || { echo "Build did not produce YTMusicMac for $architecture." >&2; exit 1; }
+  # Metadata is independent of machine architecture; extracting each thin build
+  # also verifies that both slices expose the same installed app actions.
+  "$script_dir/extract-app-intents.sh" "$scratch" "$configuration" "$architecture" "$bundle/Contents/Resources" >&2
   "$script_dir/with-xcode.sh" xcrun lipo "$bin_path/YTMusicMac" -verify_arch "$architecture"
+  python3 "$script_dir/check-optional-frameworks.py" "$bin_path/YTMusicMac" "$architecture" >&2
   # Rewrite only the packaging copy; retain SwiftPM's original build product.
   thin_executable="$build_dir/YTMusicMac-$architecture"
   cp "$bin_path/YTMusicMac" "$thin_executable"
@@ -85,20 +97,49 @@ else
   cp "${executables[0]}" "$bundle/Contents/MacOS/YTMusicMac"
 fi
 chmod 755 "$bundle/Contents/MacOS/YTMusicMac"
+if [[ "$configuration" == release ]]; then
+  # Linker debug maps include the absolute paths of the original object files.
+  "$script_dir/with-xcode.sh" xcrun strip -S -x "$bundle/Contents/MacOS/YTMusicMac"
+fi
 [[ -d "$resource_source" ]] || { echo "The Swift package resource bundle is missing." >&2; exit 1; }
 /usr/bin/ditto "$resource_source" "$bundle/Contents/Resources/YTMusicMac_YTMusicMac.bundle"
+for module in MusicCore YouTubeMusic; do
+  module_bundle="$bin_path/YTMusicMac_$module.bundle"
+  [[ -d "$module_bundle" ]] || { echo "The $module localization bundle is missing." >&2; exit 1; }
+  /usr/bin/ditto "$module_bundle" "$bundle/Contents/Resources/YTMusicMac_$module.bundle"
+done
+# SwiftUI literals and App Intents use Bundle.main. Retain the package bundle
+# for explicit native lookups, and also place app localizations in the main bundle.
+localized_resources="$resource_source"
+[[ ! -d "$resource_source/Contents/Resources" ]] || localized_resources="$resource_source/Contents/Resources"
+for language in en fr; do
+  [[ -d "$localized_resources/$language.lproj" ]] || { echo "The $language app localization is missing." >&2; exit 1; }
+  /usr/bin/ditto "$localized_resources/$language.lproj" "$bundle/Contents/Resources/$language.lproj"
+done
 cp "$project_dir/Sources/YTMusicMac/Resources/YTMusicMac.sdef" "$bundle/Contents/Resources/YTMusicMac.sdef"
 cp "$project_dir/LICENSE" "$bundle/Contents/Resources/LICENSE"
 cp "$project_dir/THIRD_PARTY_NOTICES.md" "$bundle/Contents/Resources/THIRD_PARTY_NOTICES.md"
+
+iconset="$build_dir/AppIcon.iconset"
+mkdir "$iconset"
+/usr/bin/sips -s format png "$project_dir/Packaging/AppIcon.svg" --out "$build_dir/icon.png" >&2
+for size in 16 32 128 256 512; do
+  /usr/bin/sips -z "$size" "$size" "$build_dir/icon.png" --out "$iconset/icon_${size}x${size}.png" >&2
+  pixels=$((size * 2))
+  /usr/bin/sips -z "$pixels" "$pixels" "$build_dir/icon.png" --out "$iconset/icon_${size}x${size}@2x.png" >&2
+done
+/usr/bin/iconutil -c icns "$iconset" -o "$bundle/Contents/Resources/AppIcon.icns"
 
 cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>fr</string></array>
   <key>CFBundleDisplayName</key><string>$app_name</string>
   <key>CFBundleName</key><string>$app_name</string>
   <key>CFBundleExecutable</key><string>YTMusicMac</string>
+  <key>CFBundleIconFile</key><string>AppIcon.icns</string>
   <key>CFBundleIdentifier</key><string>$bundle_identifier</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -106,10 +147,14 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
-  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSPrincipalClass</key><string>StartupWindowApplication</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppleScriptEnabled</key><true/>
   <key>OSAScriptingDefinition</key><string>YTMusicMac.sdef</string>
+  <key>CFBundleURLTypes</key><array><dict>
+    <key>CFBundleURLName</key><string>$bundle_identifier.music-links</string>
+    <key>CFBundleURLSchemes</key><array><string>$music_link_scheme</string></array>
+  </dict></array>
   <key>YTMusicBuildConfiguration</key><string>$configuration</string>
 </dict></plist>
 PLIST

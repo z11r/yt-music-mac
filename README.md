@@ -10,13 +10,17 @@ Privacy & Security** if you trust the download. Managed Macs may restrict this
 option. [Apple's first-open guide](https://support.apple.com/en-us/102445)
 
 The [preview release](https://github.com/z11r/yt-music-mac/releases/tag/v0.1.0-preview.1)
-includes the checksum, matching source, and known limitations. The main branch
-documents the earlier player foundation.
+includes the checksum, matching source, and known limitations.
 
-The app includes search, discovery, collection pages, an editable queue,
-shuffle/repeat, a mini-player, and menu bar controls. Google sign-in uses the
-app's own WebKit session. Remote likes and playlist edits remain disabled until
-signed-in checks pass.
+The preview includes filtered search and suggestions, discovery and
+history, paginated collections, service lyrics, radio/autoplay, a sleep timer,
+an editable queue, named saved queues, and local collection organization. Native
+controls include a mini-player, menu bar player, dedicated playback windows,
+configurable keyboard shortcuts, native Shortcuts actions, and scripting.
+Google sign-in uses the app's own WebKit session. Remote ratings, playlist
+edits, album saves, and artist follows remain disabled until their signed-in
+checks pass. The [feature plan](docs/FEATURE_PLAN.md)
+separates implemented behavior from remaining runtime checks.
 
 ## Compatibility
 
@@ -42,6 +46,7 @@ See [development setup](docs/DEVELOPMENT.md), the [roadmap](docs/ROADMAP.md),
 [architecture](docs/ARCHITECTURE.md), [testing](docs/TESTING.md), and
 [interface design](docs/DESIGN.md). [Native playback commands](docs/AUTOMATION.md)
 are available for local automation.
+See [keyboard shortcuts](docs/KEYBOARD_SHORTCUTS.md) for playback and navigation controls.
 
 ## License
 

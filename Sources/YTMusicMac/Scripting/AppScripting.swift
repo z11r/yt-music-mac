@@ -28,20 +28,21 @@ enum ScriptingInput {
 
 enum AppScriptingError: Error, Equatable, LocalizedError {
     case unavailable, invalidVideoID, signInRequired, noSelection, trackNotFound, superseded, lookupTimedOut, lookupFailed
-    case libraryCheckTimedOut, libraryCheckFailed
+    case libraryCheckTimedOut, libraryCheckFailed, playlistCheckFailed
 
     var errorDescription: String? {
         switch self {
-        case .unavailable: "The player is not ready. Wait for the app to finish opening."
-        case .invalidVideoID: "Use an 11-character YouTube video ID containing letters, digits, - or _."
-        case .signInRequired: "Sign in to YouTube Music in the app to continue."
-        case .noSelection: "Choose a song before starting playback."
-        case .trackNotFound: "The requested video ID was not found in YouTube Music."
-        case .superseded: "A newer playback or account action replaced this request."
-        case .lookupTimedOut: "The song lookup timed out."
-        case .lookupFailed: "YouTube Music could not look up the requested song."
-        case .libraryCheckTimedOut: "The library check timed out."
-        case .libraryCheckFailed: "YouTube Music could not complete the library check."
+        case .unavailable: AppLocalization.text("The player is not ready. Wait for the app to finish opening.")
+        case .invalidVideoID: AppLocalization.text("Use an 11-character YouTube video ID containing letters, digits, - or _.")
+        case .signInRequired: AppLocalization.text("Sign in to YouTube Music in the app to continue.")
+        case .noSelection: AppLocalization.text("Choose a song before starting playback.")
+        case .trackNotFound: AppLocalization.text("The requested video ID was not found in YouTube Music.")
+        case .superseded: AppLocalization.text("A newer playback or account action replaced this request.")
+        case .lookupTimedOut: AppLocalization.text("The song lookup timed out.")
+        case .lookupFailed: AppLocalization.text("YouTube Music could not look up the requested song.")
+        case .libraryCheckTimedOut: AppLocalization.text("The library check timed out.")
+        case .libraryCheckFailed: AppLocalization.text("YouTube Music could not complete the library check.")
+        case .playlistCheckFailed: AppLocalization.text("The disposable playlist check could not complete. Check its cleanup status before trying again.")
         }
     }
 
@@ -64,7 +65,7 @@ enum ScriptedTrackResolver {
             group.addTask {
                 let page = try await search(videoID)
                 try Task.checkCancellation()
-                guard let track = page.tracks.first(where: { $0.id == videoID }) else { throw AppScriptingError.trackNotFound }
+                guard let track = page.tracks.first(where: { $0.id == videoID && $0.isServiceTrack }) else { throw AppScriptingError.trackNotFound }
                 return track
             }
             group.addTask {
@@ -96,7 +97,7 @@ struct ScriptingPlayerInfo: Encodable {
         self.playing = playing
         self.buffering = buffering
         self.signedIn = signedIn
-        self.currentTrackID = currentTrackID
+        self.currentTrackID = currentTrackID.flatMap { LocalAudioReference.isReservedTrackID($0) ? nil : $0 }
         self.position = position.isFinite ? max(0, position) : 0
         self.duration = duration.isFinite ? max(0, duration) : 0
         self.volume = volume.isFinite ? min(1, max(0, volume)) : 0
@@ -106,10 +107,19 @@ struct ScriptingPlayerInfo: Encodable {
 
     @MainActor init(session: AppSession) {
         self.init(playing: session.player.isPlaying, buffering: session.player.isBuffering,
-                  signedIn: session.account.isSignedIn, currentTrackID: session.currentTrack?.id,
+                  signedIn: session.account.isSignedIn, currentTrack: session.currentTrack,
                   position: session.player.clock.position, duration: session.player.clock.duration,
                   volume: session.player.volume, queueCount: session.queue.entries.count,
                   hasError: session.player.errorMessage != nil, failureReason: session.player.failureReason)
+    }
+
+    init(playing: Bool, buffering: Bool, signedIn: Bool, currentTrack: Track?,
+         position: Double, duration: Double, volume: Double, queueCount: Int, hasError: Bool,
+         failureReason: PlaybackFailureReason? = nil) {
+        self.init(playing: playing, buffering: buffering, signedIn: signedIn,
+                  currentTrackID: currentTrack?.isServiceTrack == true ? currentTrack?.id : nil,
+                  position: position, duration: duration, volume: volume, queueCount: queueCount,
+                  hasError: hasError, failureReason: failureReason)
     }
 
     func json() throws -> String {

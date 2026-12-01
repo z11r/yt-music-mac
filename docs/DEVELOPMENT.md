@@ -48,8 +48,35 @@ YouTube Music.
 
 Debug builds use `io.github.z11r.ytmusicmac.debug`; release builds use
 `io.github.z11r.ytmusicmac`. Their preferences, queue files, and WebKit website
-stores are separate. Local bundles receive an ad-hoc signature. These scripts
-do not use a signing account, notarize the app, or create a public release.
+stores are separate. Local builds receive an ad-hoc signature.
+
+## Package a download
+
+Build the universal release above, then create a preview disk image:
+
+```sh
+image="$(Scripts/package-dmg.sh "$app_path" .build/downloads --preview)"
+cd "$(dirname "$image")"
+shasum -a 256 -c "$(basename "$image").sha256"
+```
+
+The image contains the app and an Applications shortcut. Packaging mounts the
+completed image read-only and launches a relocated copy in diagnostic mode.
+The SHA-256 file covers the final downloadable bytes.
+
+For Developer ID distribution, supply the certificate name and an existing
+notarytool Keychain profile:
+
+```sh
+Scripts/package-dmg.sh "$app_path" .build/downloads --notarize \
+  "Developer ID Application: Your Name (TEAMID)" "notary-profile"
+```
+
+This mode signs the staged code and disk image, waits for Apple's acceptance,
+staples the ticket, and assesses the image and enclosed app with Gatekeeper.
+The app version and build number come from the bundle. Test a browser download
+on a separate Mac before declaring that release supported.
+[Apple's distribution guide](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
 
 ## Run checks
 

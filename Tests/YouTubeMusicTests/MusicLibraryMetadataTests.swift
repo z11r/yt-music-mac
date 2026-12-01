@@ -26,8 +26,12 @@ final class MusicLibraryMetadataTests: XCTestCase {
         let endpoint: [String: Any] = ["urlEndpoint": ["url": "https://music.youtube.com/playlist/delete?list=PLexample"]]
         let allowed = try parse(header: ["musicDetailHeaderRenderer": ["menu": endpoint]], rows: [])
         XCTAssertTrue(allowed.playlistCapabilities.canDelete)
+        var otherRow = row("song", status: "INDIFFERENT")
+        var renderer = otherRow["musicResponsiveListItemRenderer"] as! [String: Any]
+        renderer["menu"] = endpoint
+        otherRow["musicResponsiveListItemRenderer"] = renderer
         let text = try parse(header: ["musicDetailHeaderRenderer": ["title": ["runs": [["text": "playlist/delete"]]]]],
-                             rows: [["musicTwoRowItemRenderer": ["menu": endpoint]]])
+                             rows: [otherRow])
         XCTAssertEqual(text.playlistCapabilities, MusicPlaylistCapabilities())
         for address in ["https://music.youtube.com.evil.example/playlist/delete", "http://music.youtube.com/playlist/delete",
                         "https://music.youtube.com/playlist/delete-extra", "https://user@music.youtube.com/playlist/delete"] {
@@ -49,6 +53,30 @@ final class MusicLibraryMetadataTests: XCTestCase {
                                                    row("same", status: "LIKE")])
         XCTAssertTrue(result.likeStates.isEmpty)
         XCTAssertEqual(result.playlistItems.count, 3)
+    }
+
+    func testDislikedAndNeutralAreDistinctAuthoritativeRatings() throws {
+        let result = try parse(header: [:], rows: [
+            row("liked", status: "LIKE"), row("neutral", status: "INDIFFERENT"), row("disliked", status: "DISLIKE"),
+        ])
+        XCTAssertEqual(result.ratings, ["liked": .liked, "neutral": .neutral, "disliked": .disliked])
+        XCTAssertEqual(result.likeStates, ["liked": true, "neutral": false, "disliked": false])
+    }
+
+    func testConflictingNeutralAndDislikedRowsDoNotBecomeNeutral() throws {
+        let result = try parse(header: [:], rows: [row("same", status: "DISLIKE"), row("same", status: "INDIFFERENT")])
+        XCTAssertTrue(result.ratings.isEmpty)
+        XCTAssertTrue(result.likeStates.isEmpty)
+    }
+
+    func testAPlaylistTargetCannotEstablishARowsSongRating() throws {
+        var item = row("song", status: "LIKE")
+        var renderer = item["musicResponsiveListItemRenderer"] as! [String: Any]
+        renderer["menu"] = ["menuRenderer": ["topLevelButtons": [["likeButtonRenderer": [
+            "likeStatus": "LIKE", "target": ["playlistId": "PLdifferent"],
+        ]]]]]
+        item["musicResponsiveListItemRenderer"] = renderer
+        XCTAssertTrue(try parse(header: [:], rows: [item]).ratings.isEmpty)
     }
 
     private func parse(header: [String: Any], rows: [[String: Any]]) throws -> ParsedMusicPage {

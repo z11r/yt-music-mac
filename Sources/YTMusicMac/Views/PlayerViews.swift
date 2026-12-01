@@ -12,16 +12,19 @@ func playbackTime(_ interval: TimeInterval) -> String {
 struct PlayerBar: View {
     @Bindable var session: AppSession
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         VStack(spacing: 0) {
             if let message = session.player.errorMessage {
                 InlineMessage(message: message, actionTitle: "Retry", action: session.retryPlayback)
             }
+            RadioStatusView(session: session)
+            if let message = session.player.videoPresentation.message {
+                InlineMessage(message: message, actionTitle: "Dismiss", action: session.player.videoPresentation.clearMessage)
+            }
             HStack(spacing: 20) {
-                TrackIdentityView(session: session, artworkSize: 50)
-                    .frame(width: 215, alignment: .leading)
+                TrackIdentityView(session: session, artworkSize: 56)
+                    .frame(width: 240, alignment: .leading)
                 VStack(spacing: 6) {
                     HStack(spacing: 18) {
                         ShuffleButton(session: session)
@@ -33,12 +36,14 @@ struct PlayerBar: View {
                 .frame(maxWidth: .infinity)
                 VStack(alignment: .trailing, spacing: 9) {
                     HStack(spacing: 14) {
-                        Button(session.showsWebPlayer ? "Hide Web Player" : "Show Web Player", systemImage: "play.rectangle") { session.showsWebPlayer.toggle() }
-                            .accessibilityValue(session.showsWebPlayer ? "Shown" : "Hidden")
-                            .help(session.showsWebPlayer ? "Hide Web Player" : "Show Web Player")
-                            .disabled(session.currentTrack == nil)
+                        Button("Lyrics", systemImage: "text.quote") { openWindow(id: "lyrics") }
+                            .help("Show lyrics").disabled(session.currentTrack == nil)
+                        VideoPresentationMenu(session: session)
+                        Button("Now Playing", systemImage: "arrow.up.left.and.arrow.down.right") { openWindow(id: "now-playing") }
+                            .help("Open Now Playing")
                         Button("Mini-Player", systemImage: "pip") { openWindow(id: "mini-player") }
                             .help("Open Mini-Player")
+                        AudioOutputPicker().frame(width: 20, height: 20)
                         Button(session.showsQueue ? "Hide Queue" : "Show Queue", systemImage: "list.bullet") { session.showsQueue.toggle() }
                             .foregroundStyle(session.showsQueue ? Color.accentColor : Color.secondary)
                             .accessibilityValue(session.showsQueue ? "Shown" : "Hidden")
@@ -47,15 +52,14 @@ struct PlayerBar: View {
                     .labelStyle(.iconOnly).buttonStyle(.borderless)
                     VolumeView(session: session).frame(width: 136)
                 }
-                .frame(width: 144)
+                .frame(width: 192)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 13)
+            EpisodeControlsView(session: session)
+            SponsorBlockPlayerAction(session: session)
         }
-        .background {
-            if reduceTransparency { Color(nsColor: .windowBackgroundColor) }
-            else { Rectangle().fill(.bar) }
-        }
+        .background { MusicSurface(.player) }
     }
 }
 
@@ -65,21 +69,36 @@ struct TrackIdentityView: View {
 
     var body: some View {
         HStack(spacing: 11) {
-            ArtworkView(url: session.currentTrack?.artworkURL, size: artworkSize)
+            PlaybackCoverView(session: session, size: artworkSize)
             VStack(alignment: .leading, spacing: 4) {
-                Text(session.currentTrack?.title ?? "Choose a song")
-                    .font(.headline).lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(session.currentTrack?.title ?? AppLocalization.text("Choose a song"))
+                        .font(.headline).lineLimit(1)
+                    if let track = session.currentTrack { ExplicitContentBadge(track: track) }
+                }
                 HStack(spacing: 5) {
                     if session.player.isBuffering {
                         ProgressView().controlSize(.mini).accessibilityLabel("Buffering")
                     }
-                    Text(session.currentTrack?.artist ?? "Your music starts here")
+                    Text(session.currentTrack?.artist ?? AppLocalization.text("Your music starts here"))
                         .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
+            .accessibilityElement(children: .combine)
+            if let track = session.currentTrack {
+                TrackMetadataMenu(track: track, session: session)
+                TrackRatingMenu(session: session, track: track)
+            }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .help([session.currentTrack?.title, session.currentTrack?.artist].compactMap { $0 }.joined(separator: " — "))
+        .contextMenu {
+            if let track = session.currentTrack {
+                MusicLinkActions(track: track)
+                TrackMetadataActions(track: track, session: session)
+                TrackRatingActions(session: session, track: track)
+            }
+        }
     }
 }
 
@@ -91,13 +110,14 @@ struct TransportButtons: View {
         HStack(spacing: 20) {
             Button("Previous Song", systemImage: "backward.end.fill", action: session.previous)
                 .help("Previous Song")
-                .disabled(!session.queue.hasPrevious && session.player.clock.position <= 3)
+                .disabled(!session.queue.hasPrevious && !session.player.clock.isPastRestartThreshold)
             Button(action: session.togglePlayback) {
                 Image(systemName: session.player.isPlaying || session.player.isBuffering ? "pause.fill" : "play.fill")
                     .font(.system(size: prominent ? 18 : 15, weight: .semibold))
-                    .frame(width: prominent ? 34 : 26, height: prominent ? 34 : 26)
+                    .foregroundStyle(prominent ? AnyShapeStyle(.background) : AnyShapeStyle(.primary))
+                    .frame(width: prominent ? 40 : 26, height: prominent ? 40 : 26)
                     .background {
-                        if prominent { Circle().fill(.primary.opacity(0.07)) }
+                        if prominent { Circle().fill(.primary) }
                     }
             }
             .accessibilityLabel(session.player.isPlaying || session.player.isBuffering ? "Pause" : "Play")
@@ -117,19 +137,28 @@ struct SeekView: View {
     let session: AppSession
     @State private var isEditing = false
     @State private var proposedTime: Double = 0
+    @State private var isWindowVisible = true
+    @State private var coveredSeconds = 0
 
     private var duration: Double { session.player.clock.duration }
-    private var position: Double { isEditing ? proposedTime : session.player.clock.position }
+    /// A fully covered window shows its last value instead of observing the
+    /// clock, so progress reports do not redraw it.
+    private var position: Double {
+        if isEditing { return proposedTime }
+        return Double(isWindowVisible ? session.player.clock.elapsedSeconds : coveredSeconds)
+    }
 
     var body: some View {
         HStack(spacing: 8) {
             Text(playbackTime(position)).frame(minWidth: 35, alignment: .trailing)
                 .accessibilityHidden(true)
+            // No `step`: a stepped slider draws one tick mark per second of the
+            // song, and redrawing those dominated the app's playback CPU.
             Slider(value: Binding(get: { min(max(0, position), max(1, duration)) },
                                   set: {
-                                      proposedTime = $0
-                                      if !isEditing { session.seek(to: $0) }
-                                  }), in: 0...max(1, duration), step: 1) { editing in
+                                      proposedTime = $0.rounded()
+                                      if !isEditing { session.seek(to: proposedTime) }
+                                  }), in: 0...max(1, duration)) { editing in
                 if editing { proposedTime = session.player.clock.position }
                 isEditing = editing
                 if !editing { session.seek(to: proposedTime) }
@@ -143,6 +172,43 @@ struct SeekView: View {
         }
         .font(.caption).monospacedDigit().foregroundStyle(.secondary)
         .onChange(of: session.queue.currentOccurrence) { isEditing = false; proposedTime = 0 }
+        .background(WindowVisibilityReader(isVisible: $isWindowVisible))
+        .onChange(of: isWindowVisible) {
+            if !isWindowVisible { coveredSeconds = session.player.clock.elapsedSeconds }
+        }
+    }
+}
+
+/// Reports whether any part of the hosting window is visible on screen.
+struct WindowVisibilityReader: NSViewRepresentable {
+    @Binding var isVisible: Bool
+
+    func makeNSView(context: Context) -> ReaderView { ReaderView() }
+
+    func updateNSView(_ view: ReaderView, context: Context) {
+        let binding = $isVisible
+        view.onChange = { visible in
+            if binding.wrappedValue != visible { binding.wrappedValue = visible }
+        }
+    }
+
+    final class ReaderView: NSView {
+        var onChange: ((Bool) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+            guard let window else { return }
+            NotificationCenter.default.addObserver(self, selector: #selector(occlusionChanged),
+                                                   name: NSWindow.didChangeOcclusionStateNotification, object: window)
+            occlusionChanged()
+        }
+
+        @objc private func occlusionChanged() {
+            let visible = window?.occlusionState.contains(.visible) ?? false
+            // Report after the current view update; state cannot change during one.
+            DispatchQueue.main.async { [weak self] in self?.onChange?(visible) }
+        }
     }
 }
 
@@ -156,8 +222,9 @@ struct VolumeView: View {
             .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
             .help(session.player.volume == 0 ? "Unmute" : "Mute")
             // Keep the setter explicit for Swift 6.2's actor-isolated callback conversion.
+            // No `step`, which would draw 101 tick marks; round in the setter instead.
             Slider(value: Binding(get: { session.player.volume },
-                                  set: { value in session.setVolume(value) }), in: 0...1, step: 0.01)
+                                  set: { value in session.setVolume((value * 100).rounded() / 100) }), in: 0...1)
                 .controlSize(.small).accessibilityLabel("Volume")
                 .accessibilityValue("\(Int(session.player.volume * 100)) percent")
         }
@@ -167,7 +234,8 @@ struct VolumeView: View {
 struct ShuffleButton: View {
     let session: AppSession
     var body: some View {
-        Button("Shuffle", systemImage: "shuffle", action: session.toggleShuffle)
+        let target = session.nativeQueueInteractionTarget
+        Button("Shuffle", systemImage: "shuffle") { session.performNativeQueueInteraction(.shuffle, target: target) }
             .labelStyle(.iconOnly).buttonStyle(.borderless)
             .foregroundStyle(session.queue.isShuffled ? Color.accentColor : Color.secondary)
             .modifier(PlaybackStateMark(isActive: session.queue.isShuffled))
@@ -180,13 +248,15 @@ struct ShuffleButton: View {
 struct RepeatButton: View {
     let session: AppSession
     var body: some View {
-        Button("Repeat", systemImage: session.queue.repeatMode == .one ? "repeat.1" : "repeat",
-               action: session.cycleRepeat)
+        let target = session.nativeQueueInteractionTarget
+        Button("Repeat", systemImage: session.queue.repeatMode == .one ? "repeat.1" : "repeat") {
+            session.performNativeQueueInteraction(.cycleRepeat, target: target)
+        }
             .labelStyle(.iconOnly).buttonStyle(.borderless)
             .foregroundStyle(session.queue.repeatMode == .off ? Color.secondary : Color.accentColor)
             .modifier(PlaybackStateMark(isActive: session.queue.repeatMode != .off))
-            .accessibilityValue(session.queue.repeatMode.rawValue.capitalized)
-            .help("Repeat: \(session.queue.repeatMode.rawValue.capitalized)")
+            .accessibilityValue(session.queue.repeatMode.localizedTitle)
+            .help("Repeat: \(session.queue.repeatMode.localizedTitle)")
             .disabled(session.queue.entries.isEmpty)
     }
 }
@@ -208,12 +278,20 @@ private struct PlaybackStateMark: ViewModifier {
 struct MiniPlayerView: View {
     @Bindable var session: AppSession
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(MiniPlayerWindowLevel.preferenceKey)
+    private var keepsOnTop = false
+
+    init(session: AppSession) {
+        self.session = session
+        _keepsOnTop = AppStorage(wrappedValue: false, MiniPlayerWindowLevel.preferenceKey, store: session.preferences)
+    }
 
     var body: some View {
         VStack(spacing: 16) {
             HStack {
                 TrackIdentityView(session: session, artworkSize: 64)
                 Spacer(minLength: 4)
+                AudioOutputPicker().frame(width: 20, height: 20)
                 Button("Open Main Window", systemImage: "arrow.up.left.and.arrow.down.right") {
                     openWindow(id: "main")
                 }.labelStyle(.iconOnly).buttonStyle(.borderless)
@@ -226,6 +304,10 @@ struct MiniPlayerView: View {
                 RepeatButton(session: session)
             }
             SeekView(session: session)
+            CompactPlayerDestinations(session: session)
+            Divider()
+            SettingsLink { Text(verbatim: StartupWindowText.text("Settings…")) }
+            Button(StartupWindowText.text("Quit YT Music for Mac")) { NSApp.terminate(nil) }
             if let message = session.player.errorMessage {
                 Text(message).font(.caption).foregroundStyle(.secondary).lineLimit(3)
                 Button("Retry Playback", action: session.retryPlayback)
@@ -233,7 +315,8 @@ struct MiniPlayerView: View {
         }
         .padding(20)
         .frame(minWidth: 350, idealWidth: 390, maxWidth: 520)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background { MusicSurface(.player) }
+        .background(WindowLevelSetter(level: MiniPlayerWindowLevel.level(keepsOnTop: keepsOnTop)).frame(width: 0, height: 0))
     }
 }
 
@@ -256,6 +339,10 @@ struct MenuBarPlayerView: View {
                 NSApp.activate(ignoringOtherApps: true)
             }
             Button("Mini-Player", systemImage: "pip") { openWindow(id: "mini-player") }
+            CompactPlayerDestinations(session: session)
+            Divider()
+            SettingsLink { Text(verbatim: StartupWindowText.text("Settings…")) }
+            Button(StartupWindowText.text("Quit YT Music for Mac")) { NSApp.terminate(nil) }
         }
         .buttonStyle(.borderless)
         .padding(16)

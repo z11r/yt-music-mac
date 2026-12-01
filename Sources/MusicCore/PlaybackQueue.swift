@@ -9,6 +9,7 @@ public struct PlaybackQueue: Sendable {
 
     private let sessionID = UUID()
     private var generation: UInt64 = 0
+    private var editCount: UInt64 = 0
     private var unshuffledOrder: [UUID] = []
     private let undoLimit: Int
     private var undoHistory: [EditState] = []
@@ -46,6 +47,13 @@ public struct PlaybackQueue: Sendable {
     }
 
     public var currentTrack: Track? { self.currentEntry?.track }
+    public var upcomingEntries: ArraySlice<QueueEntry> {
+        let start = self.currentIndex.map { $0 + 1 } ?? self.entries.startIndex
+        return self.entries[start...]
+    }
+    /// Changes when entries are replaced, added, removed, or reordered, and differs between queue instances.
+    /// Playback requests and track metadata updates leave it unchanged.
+    public var revision: QueueRevision { QueueRevision(queueID: self.sessionID, edit: self.editCount) }
     public var canUndo: Bool { !self.undoHistory.isEmpty }
     public var isEmpty: Bool { self.entries.isEmpty }
 
@@ -61,9 +69,9 @@ public struct PlaybackQueue: Sendable {
 
     /// Passing a valid starting index requests playback. Omitting it only loads the queue.
     @discardableResult
-    public mutating func replace(with tracks: [Track], startAt: Int? = nil) -> PlaybackOccurrence? {
+    public mutating func replace(with tracks: [Track], startAt: Int? = nil, origin: QueueEntryOrigin = .manual) -> PlaybackOccurrence? {
         self.rememberEdit()
-        self.entries = tracks.filter { !$0.id.isEmpty }.map { QueueEntry(track: $0) }
+        self.entries = tracks.filter { !$0.id.isEmpty }.map { QueueEntry(track: $0, origin: origin) }
         self.unshuffledOrder = self.entries.map(\.id)
         self.currentEntryID = self.entries.first?.id
         self.currentOccurrence = nil
@@ -78,6 +86,28 @@ public struct PlaybackQueue: Sendable {
             self.shuffleUpcoming(using: &generator)
         }
         return selected.map { self.requestPlayback(of: $0) }
+    }
+
+    /// Starts an entire collection in service order or with every entry shuffled,
+    /// including the first one. Turning shuffle off restores the service order.
+    @discardableResult
+    public mutating func replaceForPlayback(with tracks: [Track], shuffled: Bool, origin: QueueEntryOrigin = .manual) -> PlaybackOccurrence? {
+        var generator = SystemRandomNumberGenerator()
+        return self.replaceForPlayback(with: tracks, shuffled: shuffled, origin: origin, using: &generator)
+    }
+
+    @discardableResult
+    public mutating func replaceForPlayback<R: RandomNumberGenerator>(with tracks: [Track], shuffled: Bool,
+                                                                    origin: QueueEntryOrigin = .manual,
+                                                                    using generator: inout R) -> PlaybackOccurrence? {
+        self.rememberEdit()
+        self.entries = tracks.filter { !$0.id.isEmpty }.map { QueueEntry(track: $0, origin: origin) }
+        self.unshuffledOrder = self.entries.map(\.id)
+        self.isShuffled = shuffled
+        if shuffled { self.entries.shuffle(using: &generator) }
+        self.currentEntryID = self.entries.first?.id
+        self.currentOccurrence = nil
+        return self.entries.first.map { self.requestPlayback(of: $0) }
     }
 
     @discardableResult
@@ -138,8 +168,8 @@ public struct PlaybackQueue: Sendable {
     }
 
     @discardableResult
-    public mutating func append(_ tracks: [Track]) -> [QueueEntry] {
-        let additions = tracks.filter { !$0.id.isEmpty }.map { QueueEntry(track: $0) }
+    public mutating func append(_ tracks: [Track], origin: QueueEntryOrigin = .manual) -> [QueueEntry] {
+        let additions = tracks.filter { !$0.id.isEmpty }.map { QueueEntry(track: $0, origin: origin) }
         guard !additions.isEmpty else { return [] }
         self.rememberEdit()
         self.entries.append(contentsOf: additions)
@@ -218,6 +248,7 @@ public struct PlaybackQueue: Sendable {
     @discardableResult
     public mutating func undo() -> Bool {
         guard let prior = self.undoHistory.popLast() else { return false }
+        self.editCount &+= 1
         let selection = self.currentEntryID
         let occurrence = self.currentOccurrence
         self.entries = prior.entries
@@ -227,7 +258,7 @@ public struct PlaybackQueue: Sendable {
             self.currentEntryID = selection
             self.currentOccurrence = occurrence
         } else {
-            self.currentEntryID = prior.selectedID ?? self.entries.first?.id
+            self.currentEntryID = prior.selectedID
             self.currentOccurrence = nil
             if occurrence != nil { self.beginPlayback() }
         }
@@ -236,7 +267,24 @@ public struct PlaybackQueue: Sendable {
 
     public mutating func updateTrack(_ track: Track) {
         for index in self.entries.indices where self.entries[index].track.id == track.id {
-            self.entries[index].track = track
+            let prior = self.entries[index].track
+            // Service enrichment cannot erase a local source marker or change its library identity.
+            if prior.hasLocalAudioSource || track.hasLocalAudioSource {
+                guard prior.localAudioReference == track.localAudioReference,
+                      prior.origin == track.origin else { continue }
+                guard (try? track.validateLocalAudioSource()) != nil else { continue }
+            }
+            if let old = prior.contentKind, let new = track.contentKind, old != new { continue }
+            if let old = prior.episode?.identity.key, let new = track.episode?.identity.key, old != new { continue }
+            var updated = track
+            updated.origin = updated.origin ?? self.entries[index].track.origin
+            updated.albumReference = updated.albumReference ?? self.entries[index].track.albumReference
+            updated.artistReferences = updated.artistReferences ?? self.entries[index].track.artistReferences
+            updated.isExplicit = updated.isExplicit ?? self.entries[index].track.isExplicit
+            updated.contentKind = updated.contentKind ?? prior.contentKind
+            updated.episode = updated.episode ?? prior.episode
+            updated.creditsReference = updated.creditsReference ?? prior.creditsReference
+            self.entries[index].track = updated
         }
     }
 
@@ -265,6 +313,7 @@ public struct PlaybackQueue: Sendable {
     }
 
     private mutating func rememberEdit() {
+        self.editCount &+= 1
         guard self.undoLimit > 0 else { return }
         self.undoHistory.append(EditState(
             entries: self.entries,

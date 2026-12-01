@@ -2,31 +2,38 @@ import Foundation
 import MusicCore
 
 public struct MusicCollection: Identifiable, Hashable, Sendable {
-    public enum Kind: String, Hashable, Sendable { case playlist, album, artist }
+    public enum Kind: String, Hashable, Sendable { case playlist, album, artist, podcast }
     public let id: String
     public let kind: Kind
     public let title: String
     public let subtitle: String?
     public let artworkURL: URL?
+    /// The radio or mix the service offered for this collection, if any.
+    public let radioPlaylistID: String?
+    public var isUploaded: Bool { MusicUploadRoutes.isCollectionID(id) }
 
-    public init(id: String, kind: Kind, title: String, subtitle: String? = nil, artworkURL: URL? = nil) {
+    public init(id: String, kind: Kind, title: String, subtitle: String? = nil, artworkURL: URL? = nil,
+                radioPlaylistID: String? = nil) {
         self.id = id
         self.kind = kind
         self.title = title
         self.subtitle = subtitle
         self.artworkURL = artworkURL
+        self.radioPlaylistID = radioPlaylistID
     }
 }
 
 public enum MusicItem: Hashable, Identifiable, Sendable {
     case track(Track)
     case collection(MusicCollection)
+    case browse(MusicBrowseReference)
 
     /// Content identity; use a separate occurrence identifier when building a playback queue.
     public var id: String {
         switch self {
-        case let .track(track): "track:\(track.id)"
+        case let .track(track): track.episode.map { "episode:\($0.identity.key)" } ?? "track:\(track.id)"
         case let .collection(collection): "\(collection.kind.rawValue):\(collection.id)"
+        case let .browse(reference): "browse:\(reference.browseID)|\(reference.params ?? "")"
         }
     }
 
@@ -34,6 +41,7 @@ public enum MusicItem: Hashable, Identifiable, Sendable {
         switch self {
         case let .track(track): track.title
         case let .collection(collection): collection.title
+        case let .browse(reference): reference.title
         }
     }
 
@@ -41,6 +49,7 @@ public enum MusicItem: Hashable, Identifiable, Sendable {
         switch self {
         case let .track(track): track.artist
         case let .collection(collection): collection.subtitle
+        case .browse: nil
         }
     }
 
@@ -48,6 +57,7 @@ public enum MusicItem: Hashable, Identifiable, Sendable {
         switch self {
         case let .track(track): track.artworkURL
         case let .collection(collection): collection.artworkURL
+        case .browse: nil
         }
     }
 }
@@ -56,11 +66,13 @@ public struct MusicSection: Identifiable, Sendable {
     public let id: String
     public let title: String
     public let items: [MusicItem]
+    public let browseReference: MusicBrowseReference?
 
-    public init(id: String, title: String, items: [MusicItem]) {
+    public init(id: String, title: String, items: [MusicItem], browseReference: MusicBrowseReference? = nil) {
         self.id = id
         self.title = title
         self.items = items
+        self.browseReference = browseReference
     }
 }
 
@@ -85,14 +97,28 @@ public struct MusicPlaylistCapabilities: Hashable, Sendable {
     public var canDelete: Bool
     public var canAddItems: Bool
     public var canRemoveItems: Bool
+    public var canEditDescription: Bool
+    public var canEditPrivacy: Bool
+    public var canReorder: Bool
 
     public init(canRename: Bool = false, canDelete: Bool = false,
-                canAddItems: Bool = false, canRemoveItems: Bool = false) {
+                canAddItems: Bool = false, canRemoveItems: Bool = false,
+                canEditDescription: Bool = false, canEditPrivacy: Bool = false, canReorder: Bool = false) {
         self.canRename = canRename
         self.canDelete = canDelete
         self.canAddItems = canAddItems
         self.canRemoveItems = canRemoveItems
+        self.canEditDescription = canEditDescription
+        self.canEditPrivacy = canEditPrivacy
+        self.canReorder = canReorder
     }
+}
+
+/// The service's song rating. A missing value is unknown, not neutral.
+public enum MusicRating: String, Codable, Hashable, Sendable {
+    case liked = "LIKE"
+    case neutral = "INDIFFERENT"
+    case disliked = "DISLIKE"
 }
 
 public struct MusicPage: Sendable {
@@ -104,19 +130,39 @@ public struct MusicPage: Sendable {
     public let playlistCapabilities: MusicPlaylistCapabilities
     /// A missing entry means the response did not establish the song's like state.
     public let likeStates: [String: Bool]
+    /// Authoritative three-state ratings. A legacy false like value cannot establish neutral versus disliked.
+    public let ratings: [String: MusicRating]
+    /// Rows explicitly marked unavailable by the service, excluded from playable items.
+    /// Counts only the pages fetched so far, not the complete collection.
+    public let unavailableItemCount: Int
+    public let hasUnsupportedContent: Bool
+    public let playlistDetails: MusicPlaylistDetails?
+    public let albumLibraryState: MusicAlbumLibraryState?
+    public let artistSubscription: MusicArtistSubscription?
+    public let collectionHeader: MusicCollectionHeader?
     public var tracks: [Track] { items.compactMap { if case let .track(track) = $0 { track } else { nil } } }
 
     public init(title: String, sections: [MusicSection], items: [MusicItem], continuation: MusicContinuation? = nil,
                 playlistItems: [MusicPlaylistItem] = [],
                 playlistCapabilities: MusicPlaylistCapabilities = MusicPlaylistCapabilities(),
-                likeStates: [String: Bool] = [:]) {
+                likeStates: [String: Bool] = [:], ratings: [String: MusicRating] = [:],
+                unavailableItemCount: Int = 0, hasUnsupportedContent: Bool = false,
+                playlistDetails: MusicPlaylistDetails? = nil, albumLibraryState: MusicAlbumLibraryState? = nil,
+                artistSubscription: MusicArtistSubscription? = nil, collectionHeader: MusicCollectionHeader? = nil) {
         self.title = title
         self.sections = sections
         self.items = items
         self.continuation = continuation
         self.playlistItems = playlistItems
         self.playlistCapabilities = playlistCapabilities
-        self.likeStates = likeStates
+        self.playlistDetails = playlistDetails
+        self.albumLibraryState = albumLibraryState
+        self.artistSubscription = artistSubscription
+        self.collectionHeader = collectionHeader
+        self.ratings = likeStates.compactMapValues { $0 ? .liked : nil }.merging(ratings) { _, explicit in explicit }
+        self.likeStates = likeStates.merging(self.ratings.mapValues { $0 == .liked }) { _, explicit in explicit }
+        self.unavailableItemCount = max(0, unavailableItemCount)
+        self.hasUnsupportedContent = hasUnsupportedContent
     }
 }
 
@@ -130,11 +176,28 @@ public struct MusicContinuation: Sendable, CustomStringConvertible, CustomDebugS
     let preservesOccurrences: Bool
     let previousTokens: Set<String>
     let previousItems: Set<String>
+    let contentOrigin: MusicContentOrigin?
+    let librarySearch: MusicLibrarySearchContext?
+    /// Exact primary-header evidence, never contributor labels, channels, or images.
+    let hasPlaylistContributorAttribution: Bool
+
+    init(token: String, endpoint: MusicEndpoint, scope: UUID, title: String, requiresAuthentication: Bool,
+         preservesOccurrences: Bool, previousTokens: Set<String>, previousItems: Set<String>, contentOrigin: MusicContentOrigin? = nil,
+         librarySearch: MusicLibrarySearchContext? = nil, hasPlaylistContributorAttribution: Bool = false) {
+        self.token = token; self.endpoint = endpoint; self.scope = scope; self.title = title
+        self.requiresAuthentication = requiresAuthentication; self.preservesOccurrences = preservesOccurrences
+        self.previousTokens = previousTokens; self.previousItems = previousItems; self.contentOrigin = contentOrigin
+        self.librarySearch = librarySearch
+        self.hasPlaylistContributorAttribution = hasPlaylistContributorAttribution
+    }
     public var description: String { "MusicContinuation" }
     public var debugDescription: String { description }
 }
 
-enum MusicEndpoint: String, Sendable { case browse, search }
+enum MusicEndpoint: String, Sendable {
+    case browse, search, next
+    case searchSuggestions = "music/get_search_suggestions"
+}
 
 public enum MusicServiceError: Error, Equatable, Sendable, LocalizedError {
     case signInRequired
@@ -154,20 +217,20 @@ public enum MusicServiceError: Error, Equatable, Sendable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .signInRequired: "Sign in to view your library."
-        case .authenticationRejected: "YouTube Music did not accept this session. Open the sign-in window to check your account."
-        case .accessDenied: "YouTube Music declined this request. Your session has been kept."
-        case .sessionChanged: "The account changed while this page was loading."
-        case .configurationUnavailable: "YouTube Music could not provide its web client configuration. Open YouTube Music and try again."
-        case .invalidInput: "Enter a valid search or music identifier."
-        case .invalidResponse: "YouTube Music returned an unreadable response."
-        case .unsupportedResponse: "This YouTube Music page uses a format this version cannot read."
-        case .paginationLoop: "YouTube Music repeated a page. Loading stopped to avoid a loop."
-        case .pageLimitReached: "The page limit was reached. Load the remaining pages separately."
-        case .rateLimited: "YouTube Music is limiting requests. Try again later."
-        case .serviceUnavailable: "YouTube Music is temporarily unavailable."
-        case let .httpStatus(code): "YouTube Music returned HTTP \(code)."
-        case .network: "Could not connect to YouTube Music. Check your connection and try again."
+        case .signInRequired: ServiceLocalization.text("Sign in to view your library.")
+        case .authenticationRejected: ServiceLocalization.text("YouTube Music did not accept this session. Open the sign-in window to check your account.")
+        case .accessDenied: ServiceLocalization.text("YouTube Music declined this request. Your session has been kept.")
+        case .sessionChanged: ServiceLocalization.text("The account changed while this page was loading.")
+        case .configurationUnavailable: ServiceLocalization.text("YouTube Music could not provide its web client configuration. Open YouTube Music and try again.")
+        case .invalidInput: ServiceLocalization.text("Enter a valid search or music identifier.")
+        case .invalidResponse: ServiceLocalization.text("YouTube Music returned an unreadable response.")
+        case .unsupportedResponse: ServiceLocalization.text("This YouTube Music page uses a format this version cannot read.")
+        case .paginationLoop: ServiceLocalization.text("YouTube Music repeated a page. Loading stopped to avoid a loop.")
+        case .pageLimitReached: ServiceLocalization.text("The page limit was reached. Load the remaining pages separately.")
+        case .rateLimited: ServiceLocalization.text("YouTube Music is limiting requests. Try again later.")
+        case .serviceUnavailable: ServiceLocalization.text("YouTube Music is temporarily unavailable.")
+        case let .httpStatus(code): ServiceLocalization.format("YouTube Music returned HTTP %lld.", code)
+        case .network: ServiceLocalization.text("Could not connect to YouTube Music. Check your connection and try again.")
         }
     }
 }

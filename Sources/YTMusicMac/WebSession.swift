@@ -13,8 +13,11 @@ enum SessionPolicy {
 
     static func musicCookies(_ cookies: [HTTPCookie], now: Date = Date()) -> [HTTPCookie] {
         cookies.filter {
-            let domain = $0.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-            return (domain == "youtube.com" || domain == "music.youtube.com") && $0.isSecure &&
+            // The native client reuses this header for every /youtubei/v1/ endpoint.
+            // A host-only parent cookie or a cookie for one page must stay in WebKit.
+            let domain = $0.domain.lowercased()
+            return [".youtube.com", "music.youtube.com", ".music.youtube.com"].contains(domain) &&
+                ["/", "/youtubei", "/youtubei/", "/youtubei/v1", "/youtubei/v1/"].contains($0.path) && $0.isSecure &&
                 ($0.expiresDate.map { $0 > now } ?? true) &&
                 !$0.value.contains(where: { $0 == "\r" || $0 == "\n" || $0 == ";" })
         }.sorted { $0.name < $1.name }
@@ -32,17 +35,21 @@ final class WebSession: NSObject {
     private(set) var loginWebView: WKWebView?
     var onAccountChanged: ((_ replacedAccount: Bool) -> Void)?
     var onSignInCompleted: (() -> Void)?
+    var onAccountConfirmed: ((String) -> Void)?
 
     @ObservationIgnored private let preferences: UserDefaults
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var epoch = UUID()
     @ObservationIgnored private var accountKey: String?
     @ObservationIgnored private var isClearing = false
+    @ObservationIgnored private var isSuspended = false
     @ObservationIgnored private var currentConfiguration: MusicClientConfiguration?
     @ObservationIgnored private var authUser = 0
     @ObservationIgnored private var delegatedSessionID: String?
     @ObservationIgnored private var loginAttempt = false
     @ObservationIgnored private var isRestoringSession = false
+    @ObservationIgnored private let loginMedia = LoginMediaSuspensionGate()
+    @ObservationIgnored private var loginMediaTarget: WKLoginMediaSuspensionTarget?
 
     static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
 
@@ -54,7 +61,24 @@ final class WebSession: NSObject {
         dataStore.httpCookieStore.add(self)
     }
 
+    func suspendOwnership() {
+        guard !isSuspended else { return }
+        isSuspended = true
+        closeLogin()
+        dataStore.httpCookieStore.remove(self)
+    }
+
+    var confirmedAccountKey: String? { isSignedIn && !isSuspended && !isClearing ? accountKey : nil }
+
+    func resumeOwnership() {
+        guard isSuspended else { return }
+        isSuspended = false
+        dataStore.httpCookieStore.add(self)
+        if isSignedIn, let accountKey { onAccountConfirmed?(accountKey) }
+    }
+
     func restore(using loadSessionPage: @MainActor () -> Bool) async {
+        guard !isSuspended else { return }
         let operation = epoch
         if preferences.bool(forKey: "sessionRestoreBlocked") {
             isClearing = true
@@ -63,7 +87,7 @@ final class WebSession: NSObject {
             return
         }
         let cookies = SessionPolicy.musicCookies(await dataStore.httpCookieStore.allCookies())
-        guard operation == epoch, !isClearing, !preferences.bool(forKey: "sessionRestoreBlocked") else { return }
+        guard operation == epoch, !isSuspended, !isClearing, !preferences.bool(forKey: "sessionRestoreBlocked") else { return }
         guard cookies.contains(where: { $0.name == "SAPISID" || $0.name == "__Secure-3PAPISID" }) else { return }
         // Reuse the playback view to establish the selected profile. A separate
         // account view is needed only when the user opens the sign-in interface.
@@ -74,54 +98,83 @@ final class WebSession: NSObject {
     }
 
     func sessionRestoreFailed() {
-        guard isRestoringSession, !isClearing else { return }
+        guard !isSuspended, isRestoringSession, !isClearing else { return }
         isRestoringSession = false
         epoch = UUID()
         refreshTask?.cancel()
         isWorking = false
-        errorMessage = "Could not restore the YouTube Music session. Open Account to sign in again."
+        errorMessage = AppLocalization.text("Could not restore the YouTube Music session. Open Account to sign in again.")
     }
 
     func openLogin() {
-        guard !isClearing else { return }
+        guard !isSuspended, !isClearing else { return }
+        // Repeated clicks cannot supersede a pending suspension or create more views.
+        if let target = loginMediaTarget, !loginMedia.isReady(target) { return }
+        guard loginWebView != nil || loginMedia.canCreateView else {
+            reportLoginMediaBlocked(); return
+        }
         epoch = UUID()
         refreshTask?.cancel()
         isRestoringSession = false
         errorMessage = nil
         isWorking = true
         loginAttempt = true
-        if loginWebView == nil {
-            let configuration = WKWebViewConfiguration()
-            configuration.websiteDataStore = dataStore
-            configuration.mediaTypesRequiringUserActionForPlayback = .all
-            let view = WKWebView(frame: .zero, configuration: configuration)
-            view.customUserAgent = Self.userAgent
-            view.navigationDelegate = self
-            view.uiDelegate = self
-            loginWebView = view
+        if let view = loginWebView, let target = loginMediaTarget, loginMedia.isReady(target) {
+            view.load(URLRequest(url: URL(string: "https://music.youtube.com/")!))
+            return
         }
-        loginWebView?.load(URLRequest(url: URL(string: "https://music.youtube.com/")!))
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = dataStore
+        configuration.mediaTypesRequiringUserActionForPlayback = .all
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        ProfileStoreLeaseRetention.attachView(view, from: dataStore)
+        view.customUserAgent = Self.userAgent
+        view.navigationDelegate = self
+        view.uiDelegate = self
+        let target = WKLoginMediaSuspensionTarget(view)
+        loginWebView = view; loginMediaTarget = target
+        let operation = epoch
+        loginMedia.begin(target, onReady: { [weak self, weak view, weak target] in
+            guard let self, let view, let target, self.epoch == operation,
+                  self.acceptsLoginView(view), self.loginMedia.isReady(target) else { return }
+            view.load(URLRequest(url: URL(string: "https://music.youtube.com/")!))
+        }, onBlocked: { [weak self, weak target] in
+            guard let self, let target, self.epoch == operation, self.loginMediaTarget === target,
+                  !self.isSuspended, !self.isClearing else { return }
+            self.reportLoginMediaBlocked()
+        })
+    }
+
+    private func reportLoginMediaBlocked() {
+        isWorking = false
+        errorMessage = LoginMediaText.text("Could not prepare the account page safely. Close Account and try again.")
+    }
+
+    private func acceptsLoginView(_ view: WKWebView) -> Bool {
+        guard !isSuspended, !isClearing, loginWebView === view, let target = loginMediaTarget else { return false }
+        return loginMedia.isReady(target)
     }
 
     func closeLogin() {
         epoch = UUID()
         isRestoringSession = false
         refreshTask?.cancel()
+        loginMedia.revoke()
         loginWebView?.stopLoading()
         loginWebView?.navigationDelegate = nil
         loginWebView?.uiDelegate = nil
-        loginWebView = nil
+        loginWebView = nil; loginMediaTarget = nil
         isWorking = false
         loginAttempt = false
     }
 
     @discardableResult
     func synchronize(from webView: WKWebView) async -> Bool {
-        guard !isClearing, let url = webView.url, PlaybackNavigation.permits(url) else { return false }
+        guard !isSuspended, !isClearing, let url = webView.url, PlaybackNavigation.permits(url) else { return false }
         let wasSignedIn = isSignedIn
         var operation = epoch
         var expectedScope = await credentials.snapshot().scope
-        guard operation == epoch, !isClearing else { return false }
+        guard operation == epoch, !isSuspended, !isClearing else { return false }
         // Read only the account routing/configuration values needed by the native client.
         let script = """
         (() => {
@@ -136,11 +189,11 @@ final class WebSession: NSObject {
         })()
         """
         guard let values = try? await webView.evaluateJavaScript(script) as? [String: Any],
-              operation == epoch, !isClearing else { return false }
+              operation == epoch, !isSuspended, !isClearing else { return false }
         guard values["loggedIn"] as? Bool == true else {
             isWorking = false
             // An expired session needs an explicit reauthentication; a page failure never erases cookies.
-            if isSignedIn { errorMessage = "Open your account to check the YouTube Music session." }
+            if isSignedIn { errorMessage = AppLocalization.text("Open your account to check the YouTube Music session.") }
             return false
         }
         let index = values["authUser"] as? Int ?? 0
@@ -148,7 +201,7 @@ final class WebSession: NSObject {
         let delegated = values["delegated"] as? String ?? ""
         guard let accountIdentity = values["account"] as? String, !accountIdentity.isEmpty else {
             isWorking = false
-            errorMessage = "YouTube Music has not confirmed the selected account. Reload the account page and try again."
+            errorMessage = AppLocalization.text("YouTube Music has not confirmed the selected account. Reload the account page and try again.")
             return false
         }
         let identity = "\(accountIdentity):\(index):\(delegated)"
@@ -166,36 +219,37 @@ final class WebSession: NSObject {
             isSignedIn = false
             onAccountChanged?(true)
             guard await credentials.clear(expectedScope: expectedScope) else { return false }
-            guard operation == epoch, !isClearing else { return false }
+            guard operation == epoch, !isSuspended, !isClearing else { return false }
             expectedScope = await credentials.snapshot().scope
-            guard operation == epoch, !isClearing else { return false }
+            guard operation == epoch, !isSuspended, !isClearing else { return false }
         }
         accountKey = key
         authUser = index
         delegatedSessionID = delegated.isEmpty ? nil : delegated
         await refreshCookies(replace: changed || !isSignedIn, expectedScope: expectedScope)
-        guard operation == epoch, !isClearing else { return false }
+        guard operation == epoch, !isSuspended, !isClearing else { return false }
         if isSignedIn {
             isRestoringSession = false
             preferences.set(key, forKey: "lastAccount")
             preferences.set(false, forKey: "sessionRestoreBlocked")
             isWorking = false
             errorMessage = nil
+            onAccountConfirmed?(key)
             if !wasSignedIn { onSignInCompleted?() }
         }
         return isSignedIn
     }
 
     private func refreshCookies(replace: Bool = false, expectedScope suppliedScope: UUID? = nil) async {
-        guard !isClearing, let accountKey,
+        guard !isSuspended, !isClearing, let accountKey,
               !preferences.bool(forKey: "sessionRestoreBlocked") || loginAttempt else { return }
         let operation = epoch
         let expectedScope: UUID
         if let suppliedScope { expectedScope = suppliedScope }
         else { expectedScope = await credentials.snapshot().scope }
-        guard operation == epoch, !isClearing else { return }
+        guard operation == epoch, !isSuspended, !isClearing else { return }
         let cookies = SessionPolicy.musicCookies(await dataStore.httpCookieStore.allCookies())
-        guard operation == epoch, !isClearing else { return }
+        guard operation == epoch, !isSuspended, !isClearing else { return }
         guard let secret = cookies.first(where: { $0.name == "SAPISID" })?.value
                 ?? cookies.first(where: { $0.name == "__Secure-3PAPISID" })?.value,
               !secret.isEmpty else { return }
@@ -209,7 +263,7 @@ final class WebSession: NSObject {
             accepted = (try? await credentials.refreshCredentials(cookieHeader: header, sapisid: secret,
                 configuration: currentConfiguration, expectedScope: expectedScope)) == true
         }
-        guard accepted, operation == epoch, !isClearing else { return }
+        guard accepted, operation == epoch, !isSuspended, !isClearing else { return }
         let wasSignedIn = isSignedIn
         isSignedIn = true
         if !wasSignedIn { onAccountChanged?(false) }
@@ -242,7 +296,7 @@ final class WebSession: NSObject {
 extension WebSession: WKHTTPCookieStoreObserver {
     nonisolated func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
         Task { @MainActor [weak self] in
-            guard let self, !self.isClearing else { return }
+            guard let self, !self.isSuspended, !self.isClearing else { return }
             self.refreshTask?.cancel()
             self.refreshTask = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(350))
@@ -256,7 +310,7 @@ extension WebSession: WKHTTPCookieStoreObserver {
 extension WebSession: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
-        guard let url = navigationAction.request.url, SessionPolicy.allowsLoginNavigation(url) else {
+        guard acceptsLoginView(webView), let url = navigationAction.request.url, SessionPolicy.allowsLoginNavigation(url) else {
             decisionHandler(.cancel)
             return
         }
@@ -264,23 +318,27 @@ extension WebSession: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard acceptsLoginView(webView) else { return }
+        let operation = epoch
         Task { [weak self, weak webView] in
-            guard let self, let webView else { return }
+            guard let self, let webView, self.epoch == operation, self.acceptsLoginView(webView) else { return }
             await self.synchronize(from: webView)
+            guard self.epoch == operation, self.acceptsLoginView(webView) else { return }
             self.isWorking = false
             if self.isSignedIn && !self.loginAttempt { self.closeLogin() }
         }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+        guard acceptsLoginView(webView) else { return }
         guard (error as NSError).code != NSURLErrorCancelled else { return }
         isWorking = false
-        errorMessage = "Could not open YouTube Music. Check your connection and try again."
+        errorMessage = AppLocalization.text("Could not open YouTube Music. Check your connection and try again.")
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if let url = navigationAction.request.url, SessionPolicy.allowsLoginNavigation(url) {
+        if acceptsLoginView(webView), let url = navigationAction.request.url, SessionPolicy.allowsLoginNavigation(url) {
             webView.load(navigationAction.request)
         }
         return nil

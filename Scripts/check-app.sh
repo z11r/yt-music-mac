@@ -44,18 +44,55 @@ actual_configuration="$(read_plist YTMusicBuildConfiguration)"
 [[ "$configuration" == debug || "$configuration" == release ]] || { usage; exit 2; }
 [[ "$actual_configuration" == "$configuration" ]] || { echo "Build configuration does not match." >&2; exit 1; }
 identifier="io.github.z11r.ytmusicmac"
+music_link_scheme="ytmusicmac"
 [[ "$configuration" != debug ]] || identifier="$identifier.debug"
+[[ "$configuration" != debug ]] || music_link_scheme="ytmusicmac-debug"
 [[ "$(read_plist CFBundleIdentifier)" == "$identifier" ]] || { echo "Bundle identifier does not match the build configuration." >&2; exit 1; }
 [[ "$(read_plist CFBundleExecutable)" == YTMusicMac ]] || { echo "Bundle executable does not match." >&2; exit 1; }
+[[ "$(read_plist CFBundleIconFile)" == AppIcon.icns && -s "$bundle/Contents/Resources/AppIcon.icns" ]] || {
+  echo "The app icon is missing." >&2; exit 1;
+}
+[[ "$(read_plist NSPrincipalClass)" == StartupWindowApplication ]] || { echo "Application class does not match." >&2; exit 1; }
 [[ "$(read_plist CFBundlePackageType)" == APPL ]] || { echo "Bundle type is not APPL." >&2; exit 1; }
+[[ "$(read_plist CFBundleURLTypes:0:CFBundleURLSchemes:0)" == "$music_link_scheme" ]] || {
+  echo "Music link registration does not match the build configuration." >&2; exit 1;
+}
 [[ "$(read_plist LSMinimumSystemVersion)" == 14.0 ]] || { echo "Bundle minimum must be macOS 14.0." >&2; exit 1; }
 [[ "$(read_plist NSAppleScriptEnabled)" == true && "$(read_plist OSAScriptingDefinition)" == YTMusicMac.sdef &&
    -s "$bundle/Contents/Resources/YTMusicMac.sdef" ]] || {
   echo "The native scripting definition is missing." >&2; exit 1;
 }
-[[ -f "$resources/PlayerBridge.js" || -f "$resources/Contents/Resources/PlayerBridge.js" ]] || {
-  echo "The packaged playback bridge is missing." >&2; exit 1;
-}
+for playback_script in PlayerBridge EpisodeRateBridge; do
+  [[ -s "$resources/$playback_script.js" || -s "$resources/Contents/Resources/$playback_script.js" ]] || {
+    echo "The packaged $playback_script script is missing." >&2; exit 1;
+  }
+done
+python3 - "$bundle/Contents/Resources" <<'PY'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+for module in ['YTMusicMac', 'MusicCore', 'YouTubeMusic']:
+    package = root / f'YTMusicMac_{module}.bundle'
+    source = package / 'Contents/Resources' if (package / 'Contents/Resources').is_dir() else package
+    for language in ['en', 'fr']:
+        strings = source / f'{language}.lproj/Localizable.strings'
+        if not strings.is_file():
+            raise SystemExit(f'Missing {language} localization for {module}.')
+        if module == 'YTMusicMac':
+            for filename in ['Localizable.strings', 'Localizable.stringsdict', 'AppShortcuts.strings']:
+                main = root / f'{language}.lproj' / filename
+                if not main.is_file() or main.read_bytes() != (source / f'{language}.lproj' / filename).read_bytes():
+                    raise SystemExit(f'Main-bundle {language} localization does not match package resources.')
+PY
+python3 - "$bundle/Contents/Resources/Metadata.appintents/extract.actionsdata" <<'PY'
+import json, sys
+with open(sys.argv[1]) as source:
+    metadata = json.load(source)
+expected = {'ResumeMusicIntent', 'PauseMusicIntent', 'NextSongIntent', 'PreviousSongIntent',
+            'SetMusicVolumeIntent', 'PlaySongByIDIntent', 'OpenMusicLinkIntent', 'SearchMusicIntent'}
+if set(metadata.get('actions', {})) != expected or len(metadata.get('autoShortcuts', [])) != 8:
+    raise SystemExit('The app is missing its complete shortcut metadata.')
+PY
 
 if [[ ${#architectures[@]} -eq 0 ]]; then
   read -r -a architectures <<< "$("$script_dir/with-xcode.sh" xcrun lipo -archs "$executable")"
@@ -66,6 +103,7 @@ for architecture in "${architectures[@]}"; do
   [[ "$minimum" == 14.0 || "$minimum" == 14.0.0 ]] || {
     echo "The $architecture executable minimum is $minimum; expected macOS 14.0." >&2; exit 1;
   }
+  python3 "$script_dir/check-optional-frameworks.py" "$executable" "$architecture"
 done
 while IFS= read -r -d '' library; do
   for architecture in "${architectures[@]}"; do

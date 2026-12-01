@@ -6,14 +6,27 @@ import YouTubeMusic
 enum LibraryEditorRequest: Identifiable {
     case createPlaylist(tracks: [Track])
     case renamePlaylist(MusicCollection)
+    case editDescription(MusicCollection, description: String)
+    case editPrivacy(MusicCollection, privacy: PlaylistPrivacy)
     case deletePlaylist(MusicCollection)
     case addItems(tracks: [Track])
     case removeItems(playlist: MusicCollection, tracks: [Track], references: [PlaylistItemReference])
+
+    func isEnabled(by capabilities: MusicLibraryEditCapabilities) -> Bool {
+        guard tracks.allSatisfy(\.isCatalogSong) else { return false }
+        return switch self {
+        case .editDescription: capabilities.playlistDescription
+        case .editPrivacy: capabilities.playlistPrivacy
+        default: capabilities.playlists
+        }
+    }
 
     var id: String {
         switch self {
         case .createPlaylist: "create"
         case let .renamePlaylist(value): "rename:\(value.id)"
+        case let .editDescription(value, _): "description:\(value.id)"
+        case let .editPrivacy(value, _): "privacy:\(value.id)"
         case let .deletePlaylist(value): "delete:\(value.id)"
         case .addItems: "add"
         case let .removeItems(value, _, _): "remove:\(value.id)"
@@ -22,21 +35,25 @@ enum LibraryEditorRequest: Identifiable {
 
     var title: String {
         switch self {
-        case .createPlaylist: "New Playlist"
-        case .renamePlaylist: "Rename Playlist"
-        case .deletePlaylist: "Delete Playlist?"
-        case .addItems: "Add to Playlist"
-        case .removeItems: "Remove Songs?"
+        case .createPlaylist: AppLocalization.text("New Playlist")
+        case .renamePlaylist: AppLocalization.text("Rename Playlist")
+        case .editDescription: AppLocalization.text("Edit Playlist Description")
+        case .editPrivacy: AppLocalization.text("Edit Playlist Visibility")
+        case .deletePlaylist: AppLocalization.text("Delete Playlist?")
+        case .addItems: AppLocalization.text("Add to Playlist")
+        case .removeItems: AppLocalization.text("Remove Songs?")
         }
     }
 
     var actionTitle: String {
         switch self {
-        case .createPlaylist: "Create Playlist"
-        case .renamePlaylist: "Save Name"
-        case .deletePlaylist: "Delete Playlist"
-        case .addItems: "Add Songs"
-        case .removeItems: "Remove Songs"
+        case .createPlaylist: AppLocalization.text("Create Playlist")
+        case .renamePlaylist: AppLocalization.text("Save Name")
+        case .editDescription: AppLocalization.text("Save Description")
+        case .editPrivacy: AppLocalization.text("Save Visibility")
+        case .deletePlaylist: AppLocalization.text("Delete Playlist")
+        case .addItems: AppLocalization.text("Add Songs")
+        case .removeItems: AppLocalization.text("Remove Songs")
         }
     }
 
@@ -82,6 +99,8 @@ struct LibraryEditorView: View {
         } else {
             _title = State(initialValue: "")
         }
+        if case let .editDescription(_, value) = request { _description = State(initialValue: value) }
+        if case let .editPrivacy(_, value) = request { _privacy = State(initialValue: value) }
     }
 
     var body: some View {
@@ -100,7 +119,7 @@ struct LibraryEditorView: View {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction).disabled(isSubmitting)
                 submitButton
-                    .disabled(!session.remoteLibraryEditingEnabled || session.isEditingLibrary ||
+                    .disabled(!(action.map(session.canSubmitLibraryEdit) ?? false) || session.isEditingLibrary ||
                               isSubmitting || action == nil || validationMessage != nil)
             }
         }
@@ -139,6 +158,18 @@ struct LibraryEditorView: View {
             if !request.tracks.isEmpty { selectionSummary }
         case .renamePlaylist:
             nameField
+        case .editDescription:
+            TextField("Playlist description", text: $description, axis: .vertical)
+                .lineLimit(4...8).textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Playlist description")
+            Text("An empty description removes the existing description.").font(.caption).foregroundStyle(.secondary)
+        case .editPrivacy:
+            Picker("Visibility", selection: $privacy) {
+                Text("Private").tag(PlaylistPrivacy.private)
+                Text("Unlisted").tag(PlaylistPrivacy.unlisted)
+                Text("Public").tag(PlaylistPrivacy.public)
+            }
+            Text(privacyDescription).font(.caption).foregroundStyle(.secondary)
         case let .deletePlaylist(collection):
             Text("Delete “\(collection.title)” from YouTube Music? This cannot be undone.")
                 .fixedSize(horizontal: false, vertical: true)
@@ -181,7 +212,7 @@ struct LibraryEditorView: View {
 
     private var selectionSummary: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(request.tracks.count == 1 ? "1 song selected" : "\(request.tracks.count) songs selected")
+            Text("\(request.tracks.count) songs selected")
                 .font(.callout.weight(.medium))
             Text(request.tracks.prefix(3).map(\.title).joined(separator: ", "))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(3)
@@ -190,9 +221,9 @@ struct LibraryEditorView: View {
 
     private var privacyDescription: String {
         switch privacy {
-        case .private: "Only you can see this playlist."
-        case .unlisted: "Anyone with the link can see this playlist."
-        case .public: "Anyone can find and view this playlist."
+        case .private: AppLocalization.text("Only you can see this playlist.")
+        case .unlisted: AppLocalization.text("Anyone with the link can see this playlist.")
+        case .public: AppLocalization.text("Anyone can find and view this playlist.")
         }
     }
 
@@ -212,20 +243,23 @@ struct LibraryEditorView: View {
             if cleanedTitle.isEmpty { return nil }
             if cleanedTitle.count > 150 || cleanedTitle.contains("<") || cleanedTitle.contains(">") ||
                 cleanedTitle.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) {
-                return "Use a name of up to 150 characters without angle brackets or control characters."
+                return AppLocalization.text("Use a name of up to 150 characters without angle brackets or control characters.")
             }
-            if description.count > 5_000 { return "Keep the description within 5,000 characters." }
+            if description.count > 5_000 { return AppLocalization.text("Keep the description within 5,000 characters.") }
+        case .editDescription:
+            if description.count > 5_000 { return AppLocalization.text("Keep the description within 5,000 characters.") }
         default: break
         }
-        if request.tracks.count > 100 { return "Choose up to 100 songs for one change." }
+        if request.tracks.count > 100 { return AppLocalization.text("Choose up to 100 songs for one change.") }
         if case .addItems = request, !allowDuplicates,
            Set(request.tracks.map(\.id)).count != request.tracks.count {
-            return "This selection includes repeated songs. Allow duplicates to add every occurrence."
+            return AppLocalization.text("This selection includes repeated songs. Allow duplicates to add every occurrence.")
         }
         return nil
     }
 
     private var action: MusicLibraryEditAction? {
+        guard request.tracks.allSatisfy(\.isCatalogSong) else { return nil }
         switch request {
         case let .createPlaylist(tracks):
             guard !cleanedTitle.isEmpty else { return nil }
@@ -234,6 +268,8 @@ struct LibraryEditorView: View {
         case let .renamePlaylist(collection):
             guard !cleanedTitle.isEmpty else { return nil }
             return .renamePlaylist(id: collection.id, title: cleanedTitle)
+        case let .editDescription(collection, _): return .setPlaylistDescription(id: collection.id, description: description)
+        case let .editPrivacy(collection, _): return .setPlaylistPrivacy(id: collection.id, privacy: privacy)
         case let .deletePlaylist(collection): return .deletePlaylist(id: collection.id)
         case let .addItems(tracks):
             guard !isLoadingPlaylists, playlists.contains(where: { $0.id == selectedPlaylistID }), !tracks.isEmpty else { return nil }
@@ -246,7 +282,7 @@ struct LibraryEditorView: View {
 
     private func submit() {
         guard let action, validationMessage == nil, !isSubmitting, !session.isEditingLibrary,
-              session.remoteLibraryEditingEnabled, session.libraryEditingScope == accountScope else { return }
+              session.canSubmitLibraryEdit(action), session.libraryEditingScope == accountScope else { return }
         let operationScope = accountScope
         isSubmitting = true
         errorMessage = nil
@@ -256,7 +292,7 @@ struct LibraryEditorView: View {
             guard session.libraryEditingScope == operationScope else { return }
             isSubmitting = false
             if confirmed { dismiss() }
-            else { errorMessage = session.libraryEditError ?? "The change was not confirmed. Check your library before trying again." }
+            else { errorMessage = session.libraryEditError ?? AppLocalization.text("The change was not confirmed. Check your library before trying again.") }
         }
     }
 
@@ -286,21 +322,18 @@ struct LibraryTrackActions: View {
     var showsSeparator = true
 
     var body: some View {
-        if session.remoteLibraryEditingEnabled && !tracks.isEmpty {
-            let scope = session.libraryEditingScope
+        if !tracks.isEmpty && tracks.allSatisfy(\.isCatalogSong) &&
+            (session.remoteLibraryEditingEnabled || (tracks.count == 1 && session.hasRatingControls)) {
             if showsSeparator { Divider() }
-            if tracks.count == 1, let track = tracks.first, let liked = session.page?.likeStates[track.id] {
-                Button(liked ? "Remove from Liked Songs" : "Add to Liked Songs") {
-                    Task {
-                        guard session.libraryEditingScope == scope else { return }
-                        _ = await session.performLibraryEdit(.setLiked(videoID: track.id, liked: !liked))
-                    }
-                }.disabled(session.isEditingLibrary)
+            if tracks.count == 1, let track = tracks.first {
+                TrackRatingActions(session: session, track: track)
             }
-            Button("Add to Playlist…") { presentEditor(.addItems(tracks: tracks)) }
-                .disabled(session.isEditingLibrary)
-            Button("New Playlist with Selection…") { presentEditor(.createPlaylist(tracks: tracks)) }
-                .disabled(session.isEditingLibrary)
+            if session.remoteLibraryEditingEnabled {
+                Button("Add to Playlist…") { presentEditor(.addItems(tracks: tracks)) }
+                    .disabled(session.isEditingLibrary)
+                Button("New Playlist with Selection…") { presentEditor(.createPlaylist(tracks: tracks)) }
+                    .disabled(session.isEditingLibrary)
+            }
         }
     }
 }

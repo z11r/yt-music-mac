@@ -39,6 +39,9 @@ struct PlaybackBridgeMessage: Decodable {
     let isAd: Bool
     let mediaReady: Bool
     let errorCode: String?
+    let videoPresentation: VideoPresentationSnapshot?
+    let episodeRateMedia: EpisodeRateMedia?
+    let timestampSeekClock: WebTimestampSeekClock?
 
     static func decode(_ body: Any) -> Self? {
         guard JSONSerialization.isValidJSONObject(body),
@@ -53,6 +56,21 @@ struct PlaybackBridgeMessage: Decodable {
         return value
     }
 
+    /// The song itself, not an advertisement or a loading state, is advancing.
+    var confirmsContentPlayback: Bool {
+        self.kind != .error && self.kind != .ended && self.isPlaying && !self.isBuffering
+            && self.mediaReady && !self.isAd
+    }
+
+    var confirmsEpisodeProgress: Bool {
+        !isAd && mediaReady && !isBuffering && position > 0 && duration > 0 &&
+            (confirmsContentPlayback || kind == .ended)
+    }
+
+    /// Valid playing state updates (such as volume) keep public metadata active.
+    /// Missing content, ads, pause and buffering must clear it immediately.
+    var interruptsPlaybackOutput: Bool { !confirmsEpisodeProgress }
+
     func acceptsPagePause(latestCommandRevision: Int) -> Bool {
         (self.kind == .state || self.kind == .progress) && self.intentSource == .page
             && !self.playbackIntent && !self.isPlaying && self.mediaReady && !self.isAd
@@ -65,7 +83,7 @@ struct PlaybackEventGate {
     private(set) var identity: PlaybackBridgeIdentity?
     private(set) var documentID: UUID?
     private var sequence = 0
-    private var mediaGeneration = 0
+    private(set) var mediaGeneration = 0
     private var consumedEnd = false
 
     mutating func activate(loadID: UUID, occurrence: PlaybackOccurrence) {

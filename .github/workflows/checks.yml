@@ -18,6 +18,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Check shell scripts
         run: shellcheck Scripts/*.sh
+      - name: Test packaging metadata checks
+        run: python3 -B -m unittest discover -s Scripts/tests
       - name: Check workflow
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/checks.yml
   build:
@@ -40,11 +42,17 @@ jobs:
         run: |
           test "$(uname -m)" = "${{ matrix.arch }}"
           Scripts/doctor.sh
+      - name: Check localization tables
+        run: python3 Scripts/check-localizations.py
       - name: Run isolated tests
         run: Scripts/with-xcode.sh swift test --jobs 2
-      - name: Build release app for the host architecture
+      - name: Build release app
         run: |
-          app_path="$(Scripts/build-app.sh --configuration release)"
+          args=(--configuration release)
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$(uname -m)" == arm64 ]]; then
+            args+=(--universal)
+          fi
+          app_path="$(Scripts/build-app.sh "${args[@]}")"
           printf '%s\n' "$app_path" > "$RUNNER_TEMP/app-path"
       # The UI scene check (--ui-smoke-test) runs on a local Mac. Hosted runners
       # do not open the app's main window; see docs/TESTING.md.
@@ -52,3 +60,9 @@ jobs:
         run: |
           app_path="$(cat "$RUNNER_TEMP/app-path")"
           Scripts/check-app.sh "$app_path" --configuration release --arch "${{ matrix.arch }}" --smoke-test
+      - name: Mount and verify the universal preview disk image
+        if: github.event_name == 'workflow_dispatch' && matrix.arch == 'arm64'
+        run: |
+          image="$(Scripts/package-dmg.sh "$(cat "$RUNNER_TEMP/app-path")" "$RUNNER_TEMP/images" --preview)"
+          cd "$(dirname "$image")"
+          shasum -a 256 -c "$(basename "$image").sha256"
