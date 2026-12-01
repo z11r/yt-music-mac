@@ -713,9 +713,11 @@ final class AppSession {
     func performCollectionAction(_ action: CollectionPlaybackAction) -> Task<Void, Never>? {
         guard acceptsProfileActions else { return nil }
         guard let page, !isLoadingMore else { return nil }
-        guard action == .append || account.isSignedIn else { openAccount(); return nil }
-        scriptingPlayGeneration = UUID()
-        cancelRadio()
+        guard action == .append || action == .playNext || account.isSignedIn else { openAccount(); return nil }
+        if action != .playNext {
+            scriptingPlayGeneration = UUID()
+            cancelRadio()
+        }
         let pageScope = pageGeneration
         let accountScope = accountGeneration
         let ratingsRead = songRatings.beginRead()
@@ -723,6 +725,7 @@ final class AppSession {
         return collectionPlayback.start(page: page, action: action, isCurrent: { [weak self] in
             guard let self else { return false }
             return self.pageGeneration == pageScope && self.accountGeneration == accountScope &&
+                (action != .playNext || self.queue.currentEntryID == queueState.currentEntryID) &&
                 self.queue.entries == queueState.entries && self.queue.repeatMode == queueState.repeatMode &&
                 self.queue.isShuffled == queueState.isShuffled
         }, commit: { [weak self] complete, action in
@@ -731,6 +734,8 @@ final class AppSession {
             self.songRatings.observe(complete.ratings, from: ratingsRead)
             self.pageError = nil
             switch action {
+            case .playNext:
+                self.playNext(complete.tracks)
             case .append:
                 self.addToQueue(complete.tracks)
             case .play, .shuffle:

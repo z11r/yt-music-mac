@@ -448,7 +448,7 @@ private struct CollectionTracksView: View {
                     .disabled(selection.isEmpty).help("Actions for selected songs")
                 }
                 if page.continuation != nil {
-                    Text("Filtering searches the \(allTracks.count) loaded songs. Play All, Shuffle All, and Add All to Queue include the remaining pages.")
+                    Text("Filtering searches the \(allTracks.count) loaded songs. Whole-collection actions include the remaining pages.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -545,6 +545,8 @@ private struct CollectionTracksView: View {
                     Button("Shuffle All", systemImage: "shuffle") { session.performCollectionAction(.shuffle) }
                         .disabled(!canQueueCollection)
                 }
+                Button("Play All Next", systemImage: "text.insert") { session.performCollectionAction(.playNext) }
+                    .disabled(!canQueueCollection)
                 Button("Add All to Queue", systemImage: "text.badge.plus") { session.performCollectionAction(.append) }
                     .disabled(!canQueueCollection)
                 if case let .collection(collection) = session.destination {

@@ -4,7 +4,7 @@ import Observation
 import YouTubeMusic
 
 enum CollectionPlaybackAction: Equatable, Sendable {
-    case play, shuffle, append
+    case play, shuffle, playNext, append
 }
 
 /// Loads every remaining page before committing a queue operation. Failed reads

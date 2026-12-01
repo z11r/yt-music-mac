@@ -386,7 +386,7 @@
 			<string>Back %lld seconds</string>
 		</dict>
 	</dict>
-	<key>Filtering searches the %lld loaded songs. Play All, Shuffle All, and Add All to Queue include the remaining pages.</key>
+	<key>Filtering searches the %lld loaded songs. Whole-collection actions include the remaining pages.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%#@songs@</string>
@@ -397,9 +397,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>Filtering searches the %lld loaded song. Play All, Shuffle All, and Add All to Queue include the remaining pages.</string>
+			<string>Filtering searches the %lld loaded song. Whole-collection actions include the remaining pages.</string>
 			<key>other</key>
-			<string>Filtering searches the %lld loaded songs. Play All, Shuffle All, and Add All to Queue include the remaining pages.</string>
+			<string>Filtering searches the %lld loaded songs. Whole-collection actions include the remaining pages.</string>
 		</dict>
 	</dict>
 	<key>Forward %lld seconds</key>

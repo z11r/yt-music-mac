@@ -303,6 +303,40 @@ struct CollectionPlaybackTests {
         #expect(!session.player.playbackIntent)
     }
 
+    @Test(arguments: [false, true])
+    func playAllNextInsertsAtTheRequestedOccurrenceUnlessItChanges(advance: Bool) async throws {
+        let transport = CollectionTransport([.page(collectionData(["a"], next: "second")), .wait])
+        let name = "collection-play-next-test.\(UUID().uuidString)"
+        let preferences = try #require(UserDefaults(suiteName: name))
+        defer { preferences.removePersistentDomain(forName: name) }
+        let session = AppSession(configuration: AppSessionConfiguration(
+            preferences: preferences, dataStore: .nonPersistent(), credentials: MusicSessionStore(),
+            client: collectionClient(transport), queueStore: nil, queueStorageError: nil,
+            installsSystemMedia: false, isSceneCheck: true))
+        _ = session.queue.replace(with: ["same", "same", "tail"].map(collectionTrack), startAt: 0)
+        let original = session.queue.entries
+        let occurrence = try #require(session.queue.currentOccurrence)
+        session.navigate(to: .collection(MusicCollection(id: "PLfixture", kind: .playlist, title: "Fixture")))
+        try await waitUntil { !session.isLoading }
+        let task = try #require(session.performCollectionAction(.playNext))
+        await transport.waitForRequestCount(2)
+        #expect(session.queue.entries == original)
+        if advance { _ = session.queue.handleEnd(occurrence: occurrence) }
+        await transport.releaseFirst(collectionData(["a", "b"], continuation: true))
+        await task.value
+        if advance {
+            #expect(session.queue.entries == original)
+            #expect(session.queue.currentEntryID == original[1].id)
+        } else {
+            #expect(session.queue.entries.map(\.track.id) == ["same", "a", "a", "b", "same", "tail"])
+            #expect(session.queue.currentEntryID == original[0].id)
+            #expect(session.queue.entries.suffix(2).map(\.id) == original.suffix(2).map(\.id))
+            #expect(Set(session.queue.entries.map(\.id)).count == 6)
+        }
+        #expect(!session.player.playbackIntent)
+        #expect(session.player.webView.url == nil)
+    }
+
     @Test func startingCollectionActionSupersedesAnOlderExactLookup() async throws {
         let transport = CollectionTransport([.page(collectionData(["a"]))])
         let name = "collection-lookup-test.\(UUID().uuidString)"

@@ -221,7 +221,7 @@
 "Filter name" = "Filter name";
 "Filter queue" = "Filter queue";
 "Filter queue by song, artist, or album" = "Filter queue by song, artist, or album";
-"Filtering searches the %lld loaded songs. Play All, Shuffle All, and Add All to Queue include the remaining pages." = "Filtering searches the %lld loaded songs. Play All, Shuffle All, and Add All to Queue include the remaining pages.";
+"Filtering searches the %lld loaded songs. Whole-collection actions include the remaining pages." = "Filtering searches the %lld loaded songs. Whole-collection actions include the remaining pages.";
 "Find loaded library collections in Spotlight" = "Find loaded library collections in Spotlight";
 "Finding related songs…" = "Finding related songs…";
 "Finished" = "Finished";
@@ -397,6 +397,7 @@
 "Pin Locally" = "Pin Locally";
 "Pinned collections remain pinned. This removes only local organization; service playlists are unchanged." = "Pinned collections remain pinned. This removes only local organization; service playlists are unchanged.";
 "Play" = "Play";
+"Play All Next" = "Play All Next";
 "Play All" = "Play All";
 "Play Loaded Matches" = "Play Loaded Matches";
 "Play Matches" = "Play Matches";

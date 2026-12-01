@@ -221,7 +221,7 @@
 "Filter name" = "Nom du filtre";
 "Filter queue" = "Filtrer la file d’attente";
 "Filter queue by song, artist, or album" = "Filtrer la file d’attente par titre, artiste ou album";
-"Filtering searches the %lld loaded songs. Play All, Shuffle All, and Add All to Queue include the remaining pages." = "Le filtre recherche parmi les %lld titres chargés. Tout lire, Tout mélanger et Tout ajouter à la file d’attente incluent les pages restantes.";
+"Filtering searches the %lld loaded songs. Whole-collection actions include the remaining pages." = "Le filtre recherche parmi les %lld titres chargés. Les actions sur la collection entière incluent les pages restantes.";
 "Find loaded library collections in Spotlight" = "Retrouver les collections chargées dans Spotlight";
 "Finding related songs…" = "Recherche de titres similaires…";
 "Finished" = "Terminé";
@@ -397,6 +397,7 @@
 "Pin Locally" = "Épingler localement";
 "Pinned collections remain pinned. This removes only local organization; service playlists are unchanged." = "Les collections épinglées le restent. Seule l’organisation locale est supprimée ; les playlists du service restent inchangées.";
 "Play" = "Lire";
+"Play All Next" = "Tout lire ensuite";
 "Play All" = "Tout lire";
 "Play Loaded Matches" = "Lire les résultats chargés";
 "Play Matches" = "Lire les résultats";

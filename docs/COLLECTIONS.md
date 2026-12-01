@@ -12,7 +12,11 @@ Shuffle All loads the same songs and shuffles every queue entry, including the
 first. Turning shuffle off restores collection order. Repeated songs remain
 separate queue entries.
 
-Add All to Queue loads the entire collection before appending it. The existing
+Play All Next inserts the whole collection immediately after the current song,
+in service order. The current song keeps its position and playback state. If
+playback advances to another queue entry while pages load, the insertion is
+cancelled. Add All to Queue appends the whole collection after the existing
+queue. The existing
 queue stays intact while pages load. Loading shows a song count and Cancel.
 If a page fails, Try Again resumes from that page without adding the earlier
 pages twice. A failed, cancelled, or superseded operation does not replace or
@@ -21,8 +25,8 @@ songs and reports the limit instead of silently truncating the result.
 
 Filtering applies to the pages already loaded. Loaded Matches offers Play
 Loaded Matches and Add Loaded Matches to Queue. Selected Songs acts on the
-selected visible rows. These actions are separate from Play All, Shuffle All,
-and Add All to Queue, which include the full collection regardless of the
+selected visible rows. Play All, Shuffle All, Play All Next and Add All to Queue include the full
+collection regardless of the
 current filter. The collection heading says “songs loaded” while more pages
 remain.
 
