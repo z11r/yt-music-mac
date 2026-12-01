@@ -67,7 +67,8 @@ def main():
                           ("LoginMedia", "LoginMediaText"), ("LocalAudio", "LocalAudioCopy"),
                           ("LocalAudioLibrary", "LocalAudioLibraryCopy"), ("StartupWindow", "StartupWindowText"),
                           ("EpisodeDetails", "EpisodeDetailsText"), ("RecordingCounterpart", "RecordingCounterpartText"),
-                          ("LyricsTranslation", "LyricsTranslationText")]:
+                          ("LyricsTranslation", "LyricsTranslationText"), ("StreamingExport", "StreamingExportText"),
+                          ("DiscordPresence", "DiscordPresenceText"), ("LastFM", "LastFMText")]:
         source = root / "Sources/YTMusicMac"
         english = read_strings(source / f"Resources/en.lproj/{table}.strings")
         french = read_strings(source / f"Resources/fr.lproj/{table}.strings")
