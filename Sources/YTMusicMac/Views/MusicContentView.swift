@@ -366,6 +366,7 @@ private struct CollectionTracksView: View {
                     Text("Track Index").tag(PlaylistLayout.tracks)
                 }
                 .pickerStyle(.segmented).labelsHidden().frame(width: 200)
+                .onChange(of: layout) { if layout == .tracks { session.showsQueue = true } }
                 .padding(.vertical, 8)
             }
             if isPlaylist && layout == .sleeve {
@@ -415,11 +416,11 @@ private struct CollectionTracksView: View {
 
     private var trackIndex: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 10) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .bottom, spacing: 20) {
                         if case let .collection(value) = session.destination {
-                            ArtworkView(url: value.artworkURL, size: 120)
+                            ArtworkView(url: value.artworkURL, size: 92)
                         }
                         collectionHeading.frame(minWidth: 220, alignment: .leading)
                         Spacer(minLength: 0)
@@ -448,7 +449,7 @@ private struct CollectionTracksView: View {
                     Picker("Sort Loaded Songs", selection: $session.collectionDisplayOrder) {
                         ForEach(CollectionDisplayOrder.allCases, id: \.self) { order in Text(order.title).tag(order) }
                     }
-                    .pickerStyle(.menu).fixedSize()
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
                     .help("Sorts loaded songs. Play All uses service order.")
                     Menu {
                         Button("Play Selected") { session.playTracks(selectedTracks) }
@@ -468,75 +469,109 @@ private struct CollectionTracksView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            .padding(24)
-            Table(rows, selection: $selection) {
-                TableColumn("Title") { row in
-                    HStack(spacing: 10) {
-                        ArtworkView(url: row.track.remoteArtworkURL, size: 36, videoID: row.track.remoteArtworkVideoID)
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 5) {
-                                Text(row.track.title).fontWeight(.medium).lineLimit(1)
-                                ExplicitContentBadge(track: row.track)
+            .padding(.horizontal, 20).padding(.vertical, 12)
+            GeometryReader { detail in
+                trackTable(wide: detail.size.width >= 610)
+                    .accessibilityLabel("Songs in \(session.destination.title)")
+                    .contextMenu(forSelectionType: Int.self) { ids in
+                        let tracks = rows.filter { ids.contains($0.id) }.map(\.track)
+                        if !tracks.isEmpty {
+                            Button("Play") { session.playTracks(tracks) }
+                            Button("Play Next") { session.playNext(tracks) }
+                            Button("Add to Queue") { session.addToQueue(tracks) }
+                            if tracks.count == 1, let track = tracks.first { MusicLinkActions(track: track) }
+                            if tracks.count == 1, let track = tracks.first {
+                                if track.isCatalogSong { Button("Start Radio") { session.startRadio(from: track) } }
                             }
-                            ContentOriginBadge(isUploaded: row.track.origin == .upload)
-                            if let episode = row.track.episode {
-                                Text(episode.publishedText ?? AppLocalization.text("Episode")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            LibraryTrackActions(session: session, tracks: tracks, presentEditor: presentEditor)
+                            if tracks.count == 1, let track = tracks.first {
+                                TrackMetadataActions(track: track, session: session)
                             }
-                            Text(row.track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            removalAction(for: ids)
+                            reorderActions(for: ids)
                         }
-                        Spacer(minLength: 0)
+                    } primaryAction: { ids in
+                        if let first = rows.firstIndex(where: { ids.contains($0.id) }) {
+                            session.playTracks(rows.map(\.track), startingAt: first)
+                        }
                     }
-                    .padding(.vertical, 4)
-                    .modifier(SongDragSource(tracks: selection.contains(row.id) ? selectedTracks : [row.track],
-                                             scope: session.libraryEditingScope))
-                    .accessibilityElement(children: .combine)
-                    .help("\(row.track.title) — \(row.track.artist)")
-                    .accessibilityActions {
-                        Button("Play") { session.play(row.track) }
-                        Button("Play Next") { session.playNext([row.track]) }
-                        Button("Add to Queue") { session.addToQueue([row.track]) }
-                        if row.track.isCatalogSong { Button("Start Radio") { session.startRadio(from: row.track) } }
-                        TrackRatingActions(session: session, track: row.track)
-                        TrackMetadataActions(track: row.track, session: session)
-                        reorderActions(for: [row.id])
+                    .overlay {
+                        if rows.isEmpty {
+                            ContentUnavailableView(session.collectionFilter.isEmpty ? "No Songs Yet" : "No Matching Songs",
+                                systemImage: "music.note.list",
+                                description: Text(session.collectionFilter.isEmpty ? "This collection has no songs to show." : "Try a different title, artist, or album."))
+                        }
                     }
-                }.width(min: 190, ideal: 380)
-                TableColumn("Time") { row in
-                    Text(row.track.duration.map(playbackTime) ?? "—")
-                        .monospacedDigit().foregroundStyle(.secondary)
-                }.width(55)
             }
-            .accessibilityLabel("Songs in \(session.destination.title)")
-            .contextMenu(forSelectionType: Int.self) { ids in
-                let tracks = rows.filter { ids.contains($0.id) }.map(\.track)
-                if !tracks.isEmpty {
-                    Button("Play") { session.playTracks(tracks) }
-                    Button("Play Next") { session.playNext(tracks) }
-                    Button("Add to Queue") { session.addToQueue(tracks) }
-                    if tracks.count == 1, let track = tracks.first { MusicLinkActions(track: track) }
-                    if tracks.count == 1, let track = tracks.first {
-                        if track.isCatalogSong { Button("Start Radio") { session.startRadio(from: track) } }
-                    }
-                    LibraryTrackActions(session: session, tracks: tracks, presentEditor: presentEditor)
-                    if tracks.count == 1, let track = tracks.first {
-                        TrackMetadataActions(track: track, session: session)
-                    }
-                    removalAction(for: ids)
-                    reorderActions(for: ids)
-                }
-            } primaryAction: { ids in
-                if let first = rows.firstIndex(where: { ids.contains($0.id) }) {
-                    session.playTracks(rows.map(\.track), startingAt: first)
-                }
+            if !selection.isEmpty {
+                HStack {
+                    Text("\(selection.count) selected").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Play Next", systemImage: "text.insert") { session.playNext(selectedTracks) }
+                    Button("Add to Queue", systemImage: "text.append") { session.addToQueue(selectedTracks) }
+                }.buttonStyle(.borderless).padding(.horizontal, 16).padding(.vertical, 6)
             }
-            .overlay {
-                if rows.isEmpty {
-                    ContentUnavailableView(session.collectionFilter.isEmpty ? "No Songs Yet" : "No Matching Songs",
-                        systemImage: "music.note.list",
-                        description: Text(session.collectionFilter.isEmpty ? "This collection has no songs to show." : "Try a different title, artist, or album."))
-                }
+            PaginationView(session: session).padding(6)
+        }
+    }
+
+    @ViewBuilder private func trackTable(wide: Bool) -> some View {
+        let currentID = session.currentTrack?.id
+        if wide {
+            Table(rows, selection: $selection) {
+                TableColumn("Title") { row in trackCell(row, compact: false, currentID: currentID) }.width(min: 145, ideal: 260)
+                TableColumn("Artist") { Text($0.track.artist).lineLimit(1) }.width(min: 95, ideal: 150)
+                TableColumn("Album") { Text($0.track.album ?? "—").foregroundStyle(.secondary).lineLimit(1) }
+                    .width(min: 90, ideal: 145)
+                TableColumn("Time") { row in durationCell(row) }.width(50)
             }
-            PaginationView(session: session).padding(12)
+        } else {
+            Table(rows, selection: $selection) {
+                TableColumn("Title") { row in trackCell(row, compact: true, currentID: currentID) }.width(min: 120, ideal: 260)
+                TableColumn("Time") { row in durationCell(row) }.width(50)
+            }
+        }
+    }
+
+    private func durationCell(_ row: Row) -> some View {
+        Text(row.track.duration.map(playbackTime) ?? "—").monospacedDigit().foregroundStyle(.secondary)
+    }
+
+    private func trackCell(_ row: Row, compact: Bool, currentID: String?) -> some View {
+        HStack(spacing: 10) {
+            if row.track.id == currentID {
+                Image(systemName: session.player.isPlaying ? "waveform" : "pause.fill")
+                    .frame(width: 25).accessibilityLabel("Current song")
+            } else {
+                Text(verbatim: String(row.id + 1)).font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary).frame(width: 25)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Text(row.track.title).fontWeight(.medium).lineLimit(1)
+                    ExplicitContentBadge(track: row.track)
+                }
+                ContentOriginBadge(isUploaded: row.track.origin == .upload)
+                if let episode = row.track.episode {
+                    Text(episode.publishedText ?? AppLocalization.text("Episode")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if compact { Text(row.track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 3)
+        .modifier(SongDragSource(tracks: selection.contains(row.id) ? selectedTracks : [row.track],
+                                 scope: session.libraryEditingScope))
+        .accessibilityElement(children: .combine)
+        .help("\(row.track.title) — \(row.track.artist)")
+        .accessibilityActions {
+            Button("Play") { session.play(row.track) }
+            Button("Play Next") { session.playNext([row.track]) }
+            Button("Add to Queue") { session.addToQueue([row.track]) }
+            if row.track.isCatalogSong { Button("Start Radio") { session.startRadio(from: row.track) } }
+            TrackRatingActions(session: session, track: row.track)
+            TrackMetadataActions(track: row.track, session: session)
+            reorderActions(for: [row.id])
         }
     }
 

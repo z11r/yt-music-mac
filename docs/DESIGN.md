@@ -83,6 +83,12 @@ available, the cover opens matching tracks in Track Index. The view picker
 remembers the choice for each profile. Home also features an album or playlist
 when its response includes suitable artwork.
 
+Track Index displays title, artist, album and duration. In narrow panes the
+artist moves below the title. Switching to Track Index in a playlist opens the
+queue inspector. Use Show Queue or Hide Queue to control it separately. The
+waveform or pause symbol identifies the current song. Selecting a row exposes
+Play Next and Add to Queue without changing playback.
+
 ## Appearance
 
 Choose System, Light or Dark in Settings → Appearance. **Use artwork colors**
