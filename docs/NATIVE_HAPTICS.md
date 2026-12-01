@@ -2,7 +2,7 @@
 
 Settings → Haptic Feedback offers a separate, default-off option for each local
 profile. Enabling it requests brief tactile feedback for successful direct queue
-moves, Undo, Shuffle and Repeat changes in native controls. Existing visual state
+moves, Clear Upcoming, Undo, Shuffle and Repeat changes in native controls. Existing visual state
 and accessibility labels remain available.
 
 The app uses AppKit's generic feedback pattern with immediate timing. A supported

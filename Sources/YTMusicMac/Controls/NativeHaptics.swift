@@ -33,7 +33,7 @@ struct NativeQueueInteractionTarget {
     let currentEntryID: UUID?
 }
 enum NativeQueueInteraction {
-    case moveToPlayNext(Set<UUID>)
+    case moveToPlayNext(Set<UUID>), clearUpcoming
     case move(IndexSet, destination: Int), undo, shuffle, cycleRepeat
 }
 
@@ -99,6 +99,11 @@ extension AppSession {
             guard target.currentEntryID == queue.currentEntryID,
                   let move = QueuePresentation.playNextMove(in: queue.upcomingEntries, ids: ids) else { return }
             moveQueueEntries(from: move.offsets, to: move.destination)
+        case .clearUpcoming:
+            guard target.currentEntryID == queue.currentEntryID else { return }
+            let upcoming = queue.upcomingEntries
+            guard !upcoming.isEmpty else { return }
+            removeQueueEntries(Set(upcoming.map(\.id)))
         case let .move(offsets, destination): moveQueueEntries(from: offsets, to: destination)
         case .undo: undoQueueEdit()
         case .shuffle: if !queue.isEmpty { toggleShuffle() }

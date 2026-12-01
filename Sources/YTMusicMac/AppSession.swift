@@ -1197,7 +1197,6 @@ final class AppSession {
         collectionPlayback.cancel()
         scriptingPlayGeneration = UUID()
         let previous = queue.currentOccurrence
-        wantsPlayback = player.playbackIntent
         if queue.entries.contains(where: { ids.contains($0.id) }) { retainedStartupQueue = nil }
         queue.remove(entryIDs: ids)
         reconcileQueue(previous: previous)
@@ -1213,7 +1212,6 @@ final class AppSession {
         collectionPlayback.cancel()
         scriptingPlayGeneration = UUID()
         let previous = queue.currentOccurrence
-        wantsPlayback = player.playbackIntent
         queue.undo()
         reconcileQueue(previous: previous)
     }
@@ -1279,6 +1277,7 @@ final class AppSession {
 
     private func reconcileQueue(previous: PlaybackOccurrence?) {
         if queue.currentOccurrence != previous {
+            wantsPlayback = player.playbackIntent
             if let occurrence = queue.currentOccurrence { request(occurrence) }
             else { player.stop(); wantsPlayback = false }
         }

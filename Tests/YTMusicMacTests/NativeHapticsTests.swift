@@ -82,6 +82,59 @@ struct NativeHapticsTests {
         #expect(f.session.queue.currentOccurrence == nil)
     }
 
+    @Test(arguments: [false, true])
+    func clearUpcomingAndUndoKeepTheCurrentOccurrenceAndIntent(wantsPlayback: Bool) async {
+        let f = HapticsFixture(); defer { f.preferences.remove() }
+        let track = f.session.queue.entries[1].track
+        f.session.queue.append([track, track], origin: .autoplay)
+        let original = f.session.queue.entries
+        let current = f.session.queue.select(entryID: original[1].id)
+        f.session.queue.setShuffle(true)
+        f.session.queue.repeatMode = .all
+        f.session.wantsPlayback = wantsPlayback
+        let shuffled = f.session.queue.snapshot()
+        f.act(.clearUpcoming)
+        #expect(f.session.queue.entries == Array(original.prefix(2)))
+        #expect(f.session.queue.currentOccurrence == current)
+        #expect(f.session.wantsPlayback == wantsPlayback)
+        #expect(f.session.queue.isShuffled && f.session.queue.repeatMode == .all)
+        let clearedRevision = f.session.queue.revision
+        f.act(.clearUpcoming)
+        #expect(f.session.queue.revision == clearedRevision)
+        f.act(.undo)
+        #expect(f.session.queue.snapshot() == shuffled)
+        #expect(f.session.queue.currentOccurrence == current)
+        #expect(f.session.wantsPlayback == wantsPlayback)
+        #expect(await f.transport.attempts == 0)
+    }
+
+    @Test func clearUpcomingUsesTheRenderedCurrentAndQueueRevision() {
+        let f = HapticsFixture(); defer { f.preferences.remove() }
+        let entries = f.session.queue.entries
+        let beforeAdvance = f.session.nativeQueueInteractionTarget
+        f.session.queue.next()
+        f.session.performNativeQueueInteraction(.clearUpcoming, target: beforeAdvance)
+        #expect(f.session.queue.entries == entries)
+        let beforeAppend = f.session.nativeQueueInteractionTarget
+        let added = f.session.queue.append([entries[1].track])
+        f.session.performNativeQueueInteraction(.clearUpcoming, target: beforeAppend)
+        #expect(f.session.queue.entries == entries + added)
+    }
+
+    @Test func clearingAQueueWithoutACurrentEntryDoesNotStartPlayback() {
+        let f = HapticsFixture(); defer { f.preferences.remove() }
+        let tracks = f.session.queue.entries.map(\.track)
+        f.session.queue = PlaybackQueue()
+        f.session.queue.append(tracks)
+        let before = f.session.queue.snapshot()
+        f.act(.clearUpcoming)
+        #expect(f.session.queue.isEmpty)
+        #expect(f.session.queue.currentOccurrence == nil && !f.session.wantsPlayback)
+        f.act(.undo)
+        #expect(f.session.queue.snapshot() == before)
+        #expect(f.session.queue.currentOccurrence == nil && !f.session.wantsPlayback)
+    }
+
     @Test func undoShuffleAndRepeatEmitOnceForEachActualDirectChange() {
         let f = HapticsFixture(); defer { f.preferences.remove() }
         f.enable()

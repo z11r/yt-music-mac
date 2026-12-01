@@ -60,6 +60,9 @@ struct QueueView: View {
                     Button("Move Down") { moveSelection(up: false, target: hapticTarget) }.disabled(!canMove(up: false))
                     Divider()
                     Button("Remove Selected") { removeSelection() }.disabled(selection.isEmpty)
+                    Button("Clear Upcoming", role: .destructive) {
+                        session.performNativeQueueInteraction(.clearUpcoming, target: hapticTarget)
+                    }.disabled(isFiltering || upcoming.isEmpty)
                     Button("Clear Queue") {
                         session.removeQueueEntries(Set(session.queue.entries.map(\.id)))
                         selection.removeAll()

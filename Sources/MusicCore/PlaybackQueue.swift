@@ -258,7 +258,7 @@ public struct PlaybackQueue: Sendable {
             self.currentEntryID = selection
             self.currentOccurrence = occurrence
         } else {
-            self.currentEntryID = prior.selectedID ?? self.entries.first?.id
+            self.currentEntryID = prior.selectedID
             self.currentOccurrence = nil
             if occurrence != nil { self.beginPlayback() }
         }

@@ -17,6 +17,12 @@ or the selection’s context menu. This works while filtering and keeps the
 selected entries in queue order. Undo Queue Edit restores the previous order.
 Queue changes do not reorder a service playlist.
 
+Choose Clear Upcoming in Queue Actions to remove every entry after the current
+song. Earlier entries stay available, and the current song keeps its playback
+position. If no entry is current, all queued entries are upcoming. Clear the
+filter first so you can see what will be removed. Undo Queue Edit restores the
+entries in one step. Repeat, radio and autoplay keep their existing settings.
+
 Saved Queues stores named snapshots for the confirmed account on this Mac.
 Opening a saved queue replaces the current queue without autoplay. Metadata
 import/export includes song information and canonical service links; it does
