@@ -1084,3 +1084,7 @@
 "Apply" = "Appliquer";
 "Use artwork colors" = "Utiliser les couleurs de la pochette";
 "Tint music backgrounds using the current song’s cover." = "Teinter les arrière-plans avec les couleurs de la pochette du morceau en cours.";
+"Listening Room" = "Salon d’écoute";
+"Up Next" = "À suivre";
+"View Queue" = "Afficher la file d’attente";
+"No upcoming songs" = "Aucun morceau à suivre";

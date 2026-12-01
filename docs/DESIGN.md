@@ -109,6 +109,11 @@ move secondary actions into a menu before controls overlap.
 
 ## Playback and secondary windows
 
+Open Now Playing from the player to enter Listening Room. Its wide layout
+places the cover beside the transport and the next three queue entries.
+Narrow windows stack the same controls. Select an upcoming song to play that
+occurrence, or open the full queue to rearrange it.
+
 The player's Lyrics button opens a readable native panel for the selected
 recording. It requests lyrics only from YouTube Music while the panel is open.
 Plain lyrics retain line breaks and the service's source footer. When the
