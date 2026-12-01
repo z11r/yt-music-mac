@@ -96,6 +96,10 @@ else
   cp "${executables[0]}" "$bundle/Contents/MacOS/YTMusicMac"
 fi
 chmod 755 "$bundle/Contents/MacOS/YTMusicMac"
+if [[ "$configuration" == release ]]; then
+  # Linker debug maps include the absolute paths of the original object files.
+  "$script_dir/with-xcode.sh" xcrun strip -S -x "$bundle/Contents/MacOS/YTMusicMac"
+fi
 [[ -d "$resource_source" ]] || { echo "The Swift package resource bundle is missing." >&2; exit 1; }
 /usr/bin/ditto "$resource_source" "$bundle/Contents/Resources/YTMusicMac_YTMusicMac.bundle"
 for module in MusicCore YouTubeMusic; do
@@ -115,6 +119,16 @@ cp "$project_dir/Sources/YTMusicMac/Resources/YTMusicMac.sdef" "$bundle/Contents
 cp "$project_dir/LICENSE" "$bundle/Contents/Resources/LICENSE"
 cp "$project_dir/THIRD_PARTY_NOTICES.md" "$bundle/Contents/Resources/THIRD_PARTY_NOTICES.md"
 
+iconset="$build_dir/AppIcon.iconset"
+mkdir "$iconset"
+/usr/bin/sips -s format png "$project_dir/Packaging/AppIcon.svg" --out "$build_dir/icon.png" >&2
+for size in 16 32 128 256 512; do
+  /usr/bin/sips -z "$size" "$size" "$build_dir/icon.png" --out "$iconset/icon_${size}x${size}.png" >&2
+  pixels=$((size * 2))
+  /usr/bin/sips -z "$pixels" "$pixels" "$build_dir/icon.png" --out "$iconset/icon_${size}x${size}@2x.png" >&2
+done
+/usr/bin/iconutil -c icns "$iconset" -o "$bundle/Contents/Resources/AppIcon.icns"
+
 cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -124,6 +138,7 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>$app_name</string>
   <key>CFBundleName</key><string>$app_name</string>
   <key>CFBundleExecutable</key><string>YTMusicMac</string>
+  <key>CFBundleIconFile</key><string>AppIcon.icns</string>
   <key>CFBundleIdentifier</key><string>$bundle_identifier</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundlePackageType</key><string>APPL</string>
