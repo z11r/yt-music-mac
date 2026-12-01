@@ -11,8 +11,11 @@ not recorded appear under Queue. Source metadata survives move, undo, shuffle,
 and named-queue restore. It does not change recording or occurrence identity.
 
 Drag reorder operates within a displayed source group. Move Up and Move Down
-can move a selection across groups. Filtering disables movement; clearing the
-filter restores it. Queue changes do not reorder a service playlist.
+can move a selection across groups. Clear the filter to use these controls.
+To play selected upcoming songs next, choose Move to Play Next in Queue Actions
+or the selection’s context menu. This works while filtering and keeps the
+selected entries in queue order. Undo Queue Edit restores the previous order.
+Queue changes do not reorder a service playlist.
 
 Saved Queues stores named snapshots for the confirmed account on this Mac.
 Opening a saved queue replaces the current queue without autoplay. Metadata

@@ -63,6 +63,17 @@ enum QueuePresentation {
         return (IndexSet(offsets.map { group.rows[$0].index }), first.index + destination)
     }
 
+    /// A filtered selection still addresses exact occurrences in the full playback order.
+    static func playNextMove(in upcoming: ArraySlice<QueueEntry>, ids: Set<UUID>)
+        -> (offsets: IndexSet, destination: Int)? {
+        guard !ids.isEmpty, ids.count <= upcoming.count else { return nil }
+        let offsets = IndexSet(upcoming.indices.filter { ids.contains(upcoming[$0].id) })
+        guard offsets.count == ids.count else { return nil }
+        let destination = upcoming.startIndex
+        guard !offsets.contains(integersIn: destination..<(destination + ids.count)) else { return nil }
+        return (offsets, destination)
+    }
+
     /// Completed entries are excluded. An unknown duration is counted, never assumed to be zero.
     static func remaining(in queue: PlaybackQueue, position: TimeInterval,
                           confirmedCurrentDuration: TimeInterval? = nil) -> QueueRemainingDuration {

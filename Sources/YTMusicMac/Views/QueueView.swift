@@ -29,6 +29,7 @@ struct QueueView: View {
 
     var body: some View {
         let hapticTarget = session.nativeQueueInteractionTarget
+        let upcoming = session.queue.upcomingEntries
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Queue").font(.title2.bold()).accessibilityAddTraits(.isHeader)
@@ -54,6 +55,7 @@ struct QueueView: View {
                         .disabled(!session.canPreviewRecommendations)
                     Divider()
                     Button("Play Selected") { playSelection(selection) }.disabled(selection.isEmpty)
+                    playNextButton(for: selection, upcoming: upcoming, target: hapticTarget)
                     Button("Move Up") { moveSelection(up: true, target: hapticTarget) }.disabled(!canMove(up: true))
                     Button("Move Down") { moveSelection(up: false, target: hapticTarget) }.disabled(!canMove(up: false))
                     Divider()
@@ -82,7 +84,7 @@ struct QueueView: View {
                 ForEach(QueuePresentation.groups(in: rows)) { group in
                     Section(group.title) {
                         ForEach(group.rows) { row in
-                            queueRow(row.entry, index: row.index).tag(row.id)
+                            queueRow(row.entry, index: row.index, upcomingStart: upcoming.startIndex).tag(row.id)
                                 .moveDisabled(isFiltering)
                         }
                         .onMove { offsets, destination in
@@ -98,6 +100,7 @@ struct QueueView: View {
             .contextMenu(forSelectionType: UUID.self) { ids in
                 if !ids.isEmpty {
                     Button("Play") { playSelection(ids) }
+                    playNextButton(for: ids, upcoming: upcoming, target: hapticTarget)
                     if ids.count == 1, let entry = session.queue.entries.first(where: { ids.contains($0.id) }) {
                         if entry.track.isCatalogSong { Button("Start Radio") { session.startRadio(from: entry.track) } }
                     }
@@ -154,7 +157,15 @@ struct QueueView: View {
         .onChange(of: session.queuePlaylistSave.scope) { playlistReview = nil }
     }
 
-    private func queueRow(_ entry: QueueEntry, index: Int) -> some View {
+    private func playNextButton(for ids: Set<UUID>, upcoming: ArraySlice<QueueEntry>,
+                                target: NativeQueueInteractionTarget) -> some View {
+        Button("Move to Play Next") {
+            session.performNativeQueueInteraction(.moveToPlayNext(ids), target: target)
+        }
+        .disabled(QueuePresentation.playNextMove(in: upcoming, ids: ids) == nil)
+    }
+
+    private func queueRow(_ entry: QueueEntry, index: Int, upcomingStart: Int) -> some View {
         let hapticTarget = session.nativeQueueInteractionTarget
         return HStack(spacing: 10) {
             ArtworkView(url: entry.track.remoteArtworkURL, size: 40, videoID: entry.track.remoteArtworkVideoID)
@@ -185,6 +196,11 @@ struct QueueView: View {
         .help("\(entry.track.title) — \(entry.track.artist)")
         .accessibilityActions {
             Button("Play") { session.selectQueueEntry(entry.id) }
+            if index > upcomingStart {
+                Button("Move to Play Next") {
+                    session.performNativeQueueInteraction(.moveToPlayNext([entry.id]), target: hapticTarget)
+                }
+            }
             if entry.track.isCatalogSong { Button("Start Radio") { session.startRadio(from: entry.track) } }
             if !isFiltering && index > 0 {
                 Button("Move Up") { moveEntry(entry.id, up: true, target: hapticTarget) }

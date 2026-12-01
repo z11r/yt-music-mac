@@ -400,6 +400,7 @@
 "Play Loaded Matches" = "Lire les résultats chargés";
 "Play Matches" = "Lire les résultats";
 "Play Next" = "Lire ensuite";
+"Move to Play Next" = "Déplacer en tête de la file d’attente";
 "Play Selected" = "Lire la sélection";
 "Play Selected Next" = "Lire la sélection ensuite";
 "Play Song by ID" = "Lire un titre par identifiant";

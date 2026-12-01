@@ -30,8 +30,10 @@ struct NativeHapticOwner: Equatable {
 struct NativeQueueInteractionTarget {
     let owner: NativeHapticOwner
     let revision: QueueRevision
+    let currentEntryID: UUID?
 }
 enum NativeQueueInteraction {
+    case moveToPlayNext(Set<UUID>)
     case move(IndexSet, destination: Int), undo, shuffle, cycleRepeat
 }
 
@@ -78,7 +80,7 @@ extension AppSession {
         .init(instance: nativeHaptics.instance, accountGeneration: accountGeneration)
     }
     var nativeQueueInteractionTarget: NativeQueueInteractionTarget {
-        .init(owner: nativeHapticOwner, revision: queue.revision)
+        .init(owner: nativeHapticOwner, revision: queue.revision, currentEntryID: queue.currentEntryID)
     }
     private func acceptsNativeHapticOwner(_ owner: NativeHapticOwner) -> Bool {
         owner.accepts(current: nativeHapticOwner, allowsActions: acceptsProfileActions, accountIsWorking: account.isWorking)
@@ -93,6 +95,10 @@ extension AppSession {
         guard acceptsNativeHapticOwner(target.owner), queue.revision == target.revision else { return }
         let before = NativeQueueFeedbackState(queue)
         switch action {
+        case let .moveToPlayNext(ids):
+            guard target.currentEntryID == queue.currentEntryID,
+                  let move = QueuePresentation.playNextMove(in: queue.upcomingEntries, ids: ids) else { return }
+            moveQueueEntries(from: move.offsets, to: move.destination)
         case let .move(offsets, destination): moveQueueEntries(from: offsets, to: destination)
         case .undo: undoQueueEdit()
         case .shuffle: if !queue.isEmpty { toggleShuffle() }

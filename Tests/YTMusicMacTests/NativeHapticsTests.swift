@@ -39,6 +39,49 @@ struct NativeHapticsTests {
         #expect(f.performer.requests == 1 && f.clock.reads == 1)
         #expect(await f.transport.attempts == 0)
     }
+    @Test func movingFilteredUpcomingOccurrencesPreservesPlaybackAndUndoesInOneStep() throws {
+        let f = HapticsFixture(); defer { f.preferences.remove() }
+        let track = f.session.queue.entries[1].track
+        f.session.queue.append([track, track], origin: .radio)
+        let original = f.session.queue.entries
+        let requested = f.session.queue.beginPlayback()
+        let current = try #require(requested)
+        let matches = QueuePresentation.rows(in: original, matching: track.title)
+        #expect(matches.map(\.index) == [1, 3, 4])
+        f.act(.moveToPlayNext(Set(matches.map(\.id))))
+        #expect(f.session.queue.entries == [original[0], original[1], original[3], original[4], original[2]])
+        #expect(f.session.queue.currentOccurrence == current)
+        f.act(.undo)
+        #expect(f.session.queue.entries == original)
+        #expect(f.session.queue.currentOccurrence == current)
+    }
+
+    @Test func moveToPlayNextRejectsStaleCurrentAndInvalidOrUnchangedSelections() {
+        let f = HapticsFixture(); defer { f.preferences.remove() }
+        f.session.queue.append([f.session.queue.entries[1].track])
+        let entries = f.session.queue.entries
+        let before = f.session.nativeQueueInteractionTarget
+        f.act(.moveToPlayNext([]))
+        f.act(.moveToPlayNext([entries[1].id]))
+        f.act(.moveToPlayNext([entries[0].id, entries[2].id]))
+        f.act(.moveToPlayNext([UUID(), entries[2].id]))
+        f.session.queue.select(entryID: entries[1].id)
+        f.session.performNativeQueueInteraction(.moveToPlayNext([entries[3].id]), target: before)
+        #expect(f.session.queue.revision == before.revision)
+        #expect(f.session.queue.entries == entries)
+    }
+
+    @Test func unstartedQueueCanMoveAnEntryToPlayFirstWithoutSelectingIt() {
+        let f = HapticsFixture(); defer { f.preferences.remove() }
+        let tracks = f.session.queue.entries.map(\.track)
+        f.session.queue = PlaybackQueue()
+        let added = f.session.queue.append(tracks)
+        f.act(.moveToPlayNext([added[2].id]))
+        #expect(f.session.queue.entries == [added[2], added[0], added[1]])
+        #expect(f.session.queue.currentEntryID == nil)
+        #expect(f.session.queue.currentOccurrence == nil)
+    }
+
     @Test func undoShuffleAndRepeatEmitOnceForEachActualDirectChange() {
         let f = HapticsFixture(); defer { f.preferences.remove() }
         f.enable()

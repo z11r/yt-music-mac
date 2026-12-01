@@ -47,6 +47,10 @@ public struct PlaybackQueue: Sendable {
     }
 
     public var currentTrack: Track? { self.currentEntry?.track }
+    public var upcomingEntries: ArraySlice<QueueEntry> {
+        let start = self.currentIndex.map { $0 + 1 } ?? self.entries.startIndex
+        return self.entries[start...]
+    }
     /// Changes when entries are replaced, added, removed, or reordered, and differs between queue instances.
     /// Playback requests and track metadata updates leave it unchanged.
     public var revision: QueueRevision { QueueRevision(queueID: self.sessionID, edit: self.editCount) }
