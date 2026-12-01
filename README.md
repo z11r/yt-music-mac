@@ -2,13 +2,15 @@
 
 A native YouTube Music player for macOS.
 
-**[Download the Mac preview](https://github.com/z11r/yt-music-mac/releases/download/v0.1.0-preview.1/YT-Music-for-Mac-0.1.0-1-universal-preview.dmg)** for Apple silicon and Intel.
-Open the disk image, drag **YT Music for Mac** to **Applications**, then open it there.
-The preview uses an ad-hoc signature and has no Apple notarization. If macOS
-reports that it cannot verify the developer, an individual Mac can allow the
-app in **System Settings → Privacy & Security → Open Anyway** after the first
-launch attempt. A managed Mac may restrict that option.
-[Apple's first-open instructions](https://support.apple.com/en-us/102445)
+**[Download YT Music for Mac](https://github.com/z11r/yt-music-mac/releases/download/v0.1.0-preview.1/YT-Music-for-Mac-0.1.0-1-universal-preview.dmg)** for Intel and Apple silicon. Open the disk image, drag the app to **Applications**, then open it there.
+
+This preview uses an ad-hoc signature. If macOS cannot verify the developer,
+try opening the app once, then choose **Open Anyway** in **System Settings →
+Privacy & Security** if you trust the download. Managed Macs may restrict this
+option. [Apple's first-open guide](https://support.apple.com/en-us/102445)
+
+The [preview release](https://github.com/z11r/yt-music-mac/releases/tag/v0.1.0-preview.1)
+includes the checksum, matching source, and known limitations.
 
 The preview includes filtered search and suggestions, discovery and
 history, paginated collections, service lyrics, radio/autoplay, a sleep timer,
