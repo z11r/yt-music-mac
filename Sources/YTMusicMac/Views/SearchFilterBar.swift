@@ -11,16 +11,18 @@ struct SearchFilterBar: View {
             HStack(spacing: 8) {
                 if session.searchScope == .library {
                     ForEach(MusicLibrarySearchFilter.allCases, id: \.self) { filter in
-                        SearchFilterChip(title: filter.title, hint: AppLocalization.text("Searches your service library"), isSelected: session.librarySearchFilter == filter) {
+                        FilterChip(title: filter.title, hint: AppLocalization.text("Searches your service library"), isSelected: session.librarySearchFilter == filter) {
                             session.librarySearchFilter = filter
                         }
                     }
                 } else {
-                ForEach(MusicSearchFilter.allCases, id: \.self) { filter in
-                    SearchFilterChip(title: filter.title, hint: filter.hint, isSelected: session.searchFilter == filter) {
-                        session.searchFilter = filter
+                    ForEach(MusicSearchFilter.allCases, id: \.self) { filter in
+                        let selected = session.searchFilter == filter
+                        let hint = selected && filter != .all ? AppLocalization.text("Clear filters") : filter.hint
+                        FilterChip(title: filter.title, hint: hint, isSelected: selected) {
+                            session.searchFilter = selected ? .all : filter
+                        }
                     }
-                }
                 }
             }
             .padding(4)
@@ -64,7 +66,7 @@ extension MusicLibrarySearchFilter {
     }
 }
 
-private struct SearchFilterChip: View {
+struct FilterChip: View {
     let title: String
     let hint: String
     let isSelected: Bool

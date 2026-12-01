@@ -65,7 +65,7 @@ struct MusicContentView: View {
                     Divider()
                 }
                 .background(.bar)
-            } else if session.destination.libraryCategory != nil {
+            } else if session.destination.libraryCategory != nil || session.destination == .podcastLibrary {
                 VStack(spacing: 0) {
                     LibraryCategoryBar(session: session)
                         .padding(.horizontal, 28)

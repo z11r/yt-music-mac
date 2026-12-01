@@ -8,18 +8,20 @@ struct LibraryCategoryBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker("Library Category", selection: Binding(
-                get: { session.destination.libraryCategory ?? .all },
-                set: { category in
-                    session.navigate(to: category == .all ? .library : .libraryCategory(category))
-                })) {
-                ForEach(YouTubeMusicClient.LibraryCategory.allCases, id: \.self) { category in
-                    Text(category == .all ? AppLocalization.text("All") : category.title).tag(category)
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(YouTubeMusicClient.LibraryCategory.allCases, id: \.self) { category in
+                        categoryChip(category == .all ? .library : .libraryCategory(category),
+                                     title: category == .all ? AppLocalization.text("All") : category.title)
+                    }
+                    categoryChip(.podcastLibrary, title: AppLocalization.text("Podcasts"))
                 }
+                .padding(4)
             }
-            .pickerStyle(.segmented)
-            .accessibilityHint("Shows this category from your YouTube Music library")
-            if session.destination.libraryCategory != .songs {
+            .scrollIndicators(.never)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Library Category")
+            if session.destination.libraryCategory != .songs && session.destination != .podcastLibrary {
                 HStack {
                     if session.localCollections.activeFilter == nil {
                         TextField("Filter loaded library items", text: Binding(
@@ -41,6 +43,17 @@ struct LibraryCategoryBar: View {
                 Text("Search and sorting apply to loaded items. Load More expands the results.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    private func categoryChip(_ destination: MusicDestination, title: String) -> some View {
+        let selected = session.destination == destination
+        let hint = selected && destination != .library
+            ? AppLocalization.text("Show all library categories")
+            : AppLocalization.text("Shows this category from your YouTube Music library")
+        return FilterChip(title: title, hint: hint, isSelected: selected) {
+            let target: MusicDestination = selected ? .library : destination
+            if target != session.destination { session.navigate(to: target) }
         }
     }
 }

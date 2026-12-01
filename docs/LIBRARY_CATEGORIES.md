@@ -3,7 +3,9 @@
 [Search Your Library](LIBRARY_SEARCH.md) sends explicit category searches to
 the signed-in service library. It is separate from filtering already loaded rows.
 
-Library provides All, Playlists, Songs, Albums, Artists and Followed Artists.
+Library provides All, Playlists, Songs, Albums, Artists, Followed Artists and
+Podcasts. Choose the active category again to return to All. Podcasts opens
+the same saved shows as Your Podcasts in the sidebar.
 These are separate authenticated service destinations. Liked Songs remains a
 separate playlist destination; it can overlap the saved-song library and can
 include liked videos. Uploads remain in their own account library.
