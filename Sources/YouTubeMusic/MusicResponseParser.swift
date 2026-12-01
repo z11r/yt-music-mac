@@ -80,8 +80,13 @@ enum MusicResponseParser {
             MusicCollectionHeaderParser.currentHeader(root).map(MusicPlaylistCollaborationParser.hasMarker) == true
         playlistControls(root["header"], result: &result)
         let contents = root["contents"]
-        try visit(contents, result: &result, path: "content", preservesOccurrences: preservesOccurrences)
-        for key in ["singleColumnBrowseResultsRenderer", "twoColumnBrowseResultsRenderer", "tabbedSearchResultsRenderer"] {
+        let tabContainers = ["singleColumnBrowseResultsRenderer", "twoColumnBrowseResultsRenderer", "tabbedSearchResultsRenderer"]
+        if case let .object(fields) = contents {
+            // The tab and column contents are visited below. Only inspect their siblings as direct content.
+            let directContent = fields.filter { !tabContainers.contains($0.key) }
+            try visit(.object(directContent), result: &result, path: "content", preservesOccurrences: preservesOccurrences)
+        }
+        for key in tabContainers {
             let renderer = contents[key]
             for (index, tab) in renderer["tabs"].array.enumerated() {
                 try visit(tab["tabRenderer"]["content"], result: &result, path: "tab\(index)", preservesOccurrences: preservesOccurrences)

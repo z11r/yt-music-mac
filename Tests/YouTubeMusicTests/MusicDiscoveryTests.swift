@@ -107,6 +107,21 @@ final class MusicDiscoveryTests: XCTestCase {
         XCTAssertEqual(try requestBody(requests[0])["params"] as? String, try requestBody(requests[1])["params"] as? String)
     }
 
+    func testTabAndColumnWrappersReportOnlyUnreadableContent() throws {
+        let wrappers = ["tabbedSearchResultsRenderer", "singleColumnBrowseResultsRenderer", "twoColumnBrowseResultsRenderer"]
+        let unknown = ["futureMusicRenderer": ["title": text("Unknown format")]]
+        for wrapper in wrappers {
+            for includesUnknown in [false, true] {
+                let rows = includesUnknown ? [song("readable"), unknown] : [song("readable")]
+                let content = ["sectionListRenderer": ["contents": [["musicShelfRenderer": ["contents": rows]]]]]
+                let response = data(["contents": [wrapper: ["tabs": [["tabRenderer": ["content": content]]]]]])
+                let parsed = try MusicResponseParser.parse(response, preservesOccurrences: false)
+                XCTAssertEqual(parsed.items.map(\.id), ["track:readable"])
+                XCTAssertEqual(parsed.hasUnsupportedContent, includesUnknown, wrapper)
+            }
+        }
+    }
+
     func testUnknownWrappedContentDoesNotLookLikeAnEmptyPage() throws {
         let unknown: [String: Any] = ["futureMusicRenderer": ["title": text("Unknown format")]]
         XCTAssertThrowsError(try MusicResponseParser.parse(discoveryPage([unknown]), preservesOccurrences: false)) {
