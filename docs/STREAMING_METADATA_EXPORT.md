@@ -76,10 +76,12 @@ VoiceOver, local-profile switching, and OBS use still require runtime checks.
 
 ## Verification
 
-One combined test run reported an unexpected ownership error while clearing an
-unchanged temporary TXT file. Ten focused runs and three combined runs then
-passed. Additional instrumented temporary-file probes did not reproduce it.
-The cause remains unresolved; the ownership checks remain enforced, and export
-remains off by default. This result does not establish native file or OBS
-acceptance. An unconfirmed TXT clear can leave old text visible, as described
-above.
+An instrumented test reproduced a temporary lock on an unchanged JSON file.
+The writer now retries a busy file five times, with a 20 ms pause between
+attempts. Every attempt checks the playback permission, file identity and
+content. A lock that persists produces a file-in-use error. Tests cover a
+reader releasing its lock, a reader keeping its lock and permission revoked
+during a retry.
+
+An older TXT clear reported an ownership error without recording the underlying
+system error. Its cause remains unconfirmed. End-to-end OBS testing is pending.

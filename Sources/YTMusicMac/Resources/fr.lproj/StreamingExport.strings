@@ -21,3 +21,4 @@
 "The export target changed or is no longer owned by this configuration. It has been kept. Choose a new file." = "La destination d’export a changé ou n’appartient plus à cette configuration. Elle est conservée. Choisissez un nouveau fichier.";
 "The saved export configuration is unsupported or damaged. It has been kept. Forget it explicitly before choosing a new file." = "La configuration d’export enregistrée est incompatible ou endommagée. Elle est conservée. Oubliez-la explicitement avant de choisir un nouveau fichier.";
 "The export data exceeds its size limit." = "Les données d’export dépassent la taille autorisée.";
+"The export file is in use. Try again after the other app releases it." = "Le fichier d’exportation est en cours d’utilisation. Réessayez lorsque l’autre app l’aura libéré.";

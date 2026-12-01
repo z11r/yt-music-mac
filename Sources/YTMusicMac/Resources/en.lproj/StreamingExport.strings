@@ -21,3 +21,4 @@
 "The export target changed or is no longer owned by this configuration. It has been kept. Choose a new file." = "The export target changed or is no longer owned by this configuration. It has been kept. Choose a new file.";
 "The saved export configuration is unsupported or damaged. It has been kept. Forget it explicitly before choosing a new file." = "The saved export configuration is unsupported or damaged. It has been kept. Forget it explicitly before choosing a new file.";
 "The export data exceeds its size limit." = "The export data exceeds its size limit.";
+"The export file is in use. Try again after the other app releases it." = "The export file is in use. Try again after the other app releases it.";

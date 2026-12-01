@@ -3,12 +3,13 @@ import Darwin
 import Foundation
 
 enum StreamingExportError: Error, LocalizedError, Sendable {
-    case revoked, invalidTarget, changedTarget, unsupportedSettings, tooLarge
+    case revoked, invalidTarget, changedTarget, busy, unsupportedSettings, tooLarge
     var errorDescription: String? {
         switch self {
         case .revoked: StreamingExportText.text("This export request is no longer current.")
         case .invalidTarget: StreamingExportText.text("Choose a new JSON or TXT file on a local disk. Existing files, links, and shared targets are not replaced.")
         case .changedTarget: StreamingExportText.text("The export target changed or is no longer owned by this configuration. It has been kept. Choose a new file.")
+        case .busy: StreamingExportText.text("The export file is in use. Try again after the other app releases it.")
         case .unsupportedSettings: StreamingExportText.text("The saved export configuration is unsupported or damaged. It has been kept. Forget it explicitly before choosing a new file.")
         case .tooLarge: StreamingExportText.text("The export data exceeds its size limit.")
         }
@@ -49,6 +50,11 @@ protocol StreamingMetadataWriting: Sendable {
 actor StreamingExportFile: StreamingMetadataWriting {
     private static let byteLimit = 4_096
     private var latest: [UUID: StreamingExportReceipt] = [:]
+    private let waitForFileLock: @Sendable () async throws -> Void
+
+    init(waitForFileLock: @escaping @Sendable () async throws -> Void = { try await Task.sleep(for: .milliseconds(20)) }) {
+        self.waitForFileLock = waitForFileLock
+    }
 
     func create(url: URL, format: StreamingMetadataFormat, now: Date, gate: PlaybackOutputGate, revision: UInt64) throws -> StreamingExportReceipt {
         let id = UUID()
@@ -81,16 +87,36 @@ actor StreamingExportFile: StreamingMetadataWriting {
         return saved
     }
     func write(_ document: StreamingMetadataDocument, receipt: StreamingExportReceipt, gate: PlaybackOutputGate,
-               permit: PlaybackOutputGate.Permit) throws -> StreamingExportReceipt {
+               permit: PlaybackOutputGate.Permit) async throws -> StreamingExportReceipt {
         guard permit.target == receipt.id else { throw StreamingExportError.revoked }
-        let saved = try gate.publishing(permit) { try update(document, receipt: receipt) }
-        remember(saved); return saved
-    }
-    func clear(receipt: StreamingExportReceipt, now: Date, gate: PlaybackOutputGate, through revision: UInt64) throws -> StreamingExportReceipt {
-        let saved = try gate.clearing(target: receipt.id, through: revision) {
-            try update(StreamingMetadataDocument(metadata: nil, now: now), receipt: receipt)
+        return try await retryFileLock(for: receipt) {
+            try gate.publishing(permit) { try update(document, receipt: receipt) }
         }
-        remember(saved); return saved
+    }
+    func clear(receipt: StreamingExportReceipt, now: Date, gate: PlaybackOutputGate, through revision: UInt64) async throws -> StreamingExportReceipt {
+        try await retryFileLock(for: receipt) {
+            try gate.clearing(target: receipt.id, through: revision) {
+                try update(StreamingMetadataDocument(metadata: nil, now: now), receipt: receipt)
+            }
+        }
+    }
+    private func retryFileLock(for receipt: StreamingExportReceipt,
+                               commit: () throws -> StreamingExportReceipt) async throws -> StreamingExportReceipt {
+        let initialRevision = latest[receipt.id]?.revision
+        var retries = 0
+        while true {
+            try Task.checkCancellation()
+            guard latest[receipt.id]?.revision == initialRevision else { throw StreamingExportError.revoked }
+            do {
+                let saved = try commit()
+                remember(saved)
+                return saved
+            } catch StreamingExportError.busy where retries < 5 {
+                // Release the gate and file descriptors before waiting. Recheck both on retry.
+                retries += 1
+                try await waitForFileLock()
+            }
+        }
     }
     private func update(_ document: StreamingMetadataDocument, receipt supplied: StreamingExportReceipt) throws -> StreamingExportReceipt {
         try supplied.validate()
@@ -102,6 +128,7 @@ actor StreamingExportFile: StreamingMetadataWriting {
         guard try identity(directory, regular: false) == receipt.parent else { throw StreamingExportError.changedTarget }
         guard try pathIdentity(directory, name: url.lastPathComponent) == receipt.file else { throw StreamingExportError.changedTarget }
         let descriptor = Darwin.openat(directory, url.lastPathComponent, O_RDWR | O_NOFOLLOW | O_CLOEXEC | O_EXLOCK | O_NONBLOCK)
+        if descriptor < 0 && errno == EWOULDBLOCK { throw StreamingExportError.busy }
         guard descriptor >= 0 else { throw StreamingExportError.changedTarget }
         defer { _ = Darwin.close(descriptor) }
         guard try identity(descriptor, regular: true) == receipt.file,

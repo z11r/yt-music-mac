@@ -17,6 +17,40 @@ private struct ExportFileFixture {
 
 @Suite("Owned streaming metadata files")
 struct StreamingExportFileTests {
+    @Test func clearRetriesWhenAReaderBrieflyHoldsTheOwnedFile() async throws {
+        let fixture = ExportFileFixture(); try fixture.prepare(); defer { fixture.remove() }
+        let gate = PlaybackOutputGate()
+        let receipt = try await StreamingExportFile().create(url: fixture.url(), format: .json, now: fixture.date,
+                                                            gate: gate, revision: gate.revoke())
+        let reader = Darwin.open(fixture.url().path, O_RDONLY | O_SHLOCK | O_NONBLOCK)
+        try #require(reader >= 0)
+        defer { _ = Darwin.close(reader) }
+        let writer = StreamingExportFile { _ = flock(reader, LOCK_UN) }
+        let cleared = try await writer.clear(receipt: receipt, now: fixture.date, gate: gate, through: gate.revoke())
+        #expect(cleared.file == receipt.file && cleared.revision == 1)
+    }
+
+    @Test func aPersistingLockOrRevokedPermitKeepsThePreviousBytes() async throws {
+        let fixture = ExportFileFixture(); try fixture.prepare(); defer { fixture.remove() }
+        let gate = PlaybackOutputGate()
+        let writer = StreamingExportFile(waitForFileLock: {})
+        let receipt = try await writer.create(url: fixture.url(), format: .json, now: fixture.date, gate: gate, revision: gate.revoke())
+        let prior = try Data(contentsOf: fixture.url())
+        let reader = Darwin.open(fixture.url().path, O_RDONLY | O_SHLOCK | O_NONBLOCK)
+        try #require(reader >= 0)
+        defer { _ = Darwin.close(reader) }
+        let document = StreamingMetadataDocument(metadata: fixture.metadata, now: fixture.date)
+        let permit = gate.activate(target: receipt.id)
+        await #expect(throws: StreamingExportError.busy) {
+            try await writer.write(document, receipt: receipt, gate: gate, permit: permit)
+        }
+        let interrupted = StreamingExportFile { _ = gate.revoke(); _ = flock(reader, LOCK_UN) }
+        await #expect(throws: StreamingExportError.revoked) {
+            try await interrupted.write(document, receipt: receipt, gate: gate, permit: permit)
+        }
+        #expect(try Data(contentsOf: fixture.url()) == prior)
+    }
+
     @Test func JSONContainsOnlyDisclosedTextAndExpiryAndClearsWithoutRemovingTheFile() async throws {
         let fixture = ExportFileFixture(); try fixture.prepare(); defer { fixture.remove() }
         let writer = StreamingExportFile(); let gate = PlaybackOutputGate()
