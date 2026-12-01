@@ -5,7 +5,7 @@ import YouTubeMusic
 
 enum QueueBuilderCopy {
     static func text(_ key: String) -> String {
-        NSLocalizedString(key, tableName: "QueueBuilder", bundle: .module, value: key, comment: "")
+        NSLocalizedString(key, tableName: "QueueBuilder", bundle: AppIdentity.resourceBundle, value: key, comment: "")
     }
 }
 
