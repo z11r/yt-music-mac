@@ -141,7 +141,6 @@ struct MusicContentView: View {
                     ContentUnavailableView.search(text: session.libraryFilter)
                         .frame(maxWidth: .infinity, minHeight: 180)
                 }
-                // A filtered search is one list that grows page by page, so show it as one grid.
                 ForEach(Array((showsResultGrid || showsSortedLibrary ? [] : page.sections).enumerated()), id: \.offset) { _, section in
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(alignment: .firstTextBaseline) {
@@ -155,28 +154,39 @@ struct MusicContentView: View {
                                     .accessibilityLabel("See all \(section.title)")
                             }
                         }
-                        ScrollView(.horizontal) {
-                            LazyHStack(alignment: .top, spacing: 20) {
-                                ForEach(Array(section.items.enumerated()), id: \.offset) { _, item in
-                                    MusicCard(item: item, session: session, presentEditor: presentEditor)
-                                }
-                            }
-                            .padding(.bottom, 6)
-                        }
-                        .scrollIndicators(.automatic)
+                        results(section.items, horizontal: true)
                     }
                 }
                 if (showsResultGrid || showsSortedLibrary || page.sections.isEmpty) && !page.items.isEmpty {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 176, maximum: 220), spacing: 20)],
-                              alignment: .leading, spacing: 26) {
-                        ForEach(Array((showsSortedLibrary ? session.libraryDisplayOrder.sorted(LibraryDisplayOrder.filtered(page.items, matching: session.libraryFilter)) : page.items).enumerated()), id: \.offset) { _, item in
-                            MusicCard(item: item, session: session, presentEditor: presentEditor)
-                        }
-                    }
+                    let items = showsSortedLibrary
+                        ? session.libraryDisplayOrder.sorted(LibraryDisplayOrder.filtered(page.items, matching: session.libraryFilter))
+                        : page.items
+                    results(items, horizontal: false)
                 }
                 PaginationView(session: session)
             }
             .padding(28)
+        }
+    }
+
+    @ViewBuilder private func results(_ items: [MusicItem], horizontal: Bool) -> some View {
+        let rows = session.destination.prefersTrackRows && items.allSatisfy { item in
+            if case .track = item { return true }
+            return false
+        }
+        let content = ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+            MusicCard(item: item, session: session, presentEditor: presentEditor, compact: rows)
+        }
+        if rows {
+            LazyVStack(spacing: 3) { content }
+        } else if horizontal {
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 20) { content }.padding(.bottom, 6)
+            }
+            .scrollIndicators(.automatic)
+        } else {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 176, maximum: 220), spacing: 20)],
+                      alignment: .leading, spacing: 26) { content }
         }
     }
 
@@ -202,10 +212,22 @@ struct MusicContentView: View {
     }
 }
 
+private extension MusicDestination {
+    var prefersTrackRows: Bool {
+        switch self {
+        case .history, .search, .librarySearch: true
+        case let .collection(collection): collection.kind == .artist
+        case let .browse(reference): reference.kind == .artist
+        default: false
+        }
+    }
+}
+
 private struct MusicCard: View {
     let item: MusicItem
     let session: AppSession
     let presentEditor: (LibraryEditorRequest) -> Void
+    var compact = false
     @State private var isHovered = false
     @FocusState private var isFocused: Bool
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -215,35 +237,43 @@ private struct MusicCard: View {
     }
 
     var body: some View {
-        Button { session.activate(item) } label: {
-            VStack(alignment: .leading, spacing: 9) {
-                ArtworkView(url: artworkURL, isArtist: isArtist, videoID: trackID)
-                    .overlay(alignment: .bottomTrailing) {
-                        if isHovered || isFocused {
-                            Image(systemName: isTrack ? "play.fill" : "arrow.up.forward")
-                                .font(.body.weight(.semibold))
-                                .frame(width: 32, height: 32)
-                                .background {
-                                    if reduceTransparency { Circle().fill(Color(nsColor: .windowBackgroundColor)) }
-                                    else { Circle().fill(.regularMaterial) }
-                                }
-                                .padding(9)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(item.title).font(.headline).lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if case let .track(track) = item { ExplicitContentBadge(track: track) }
-                }
-                ContentOriginBadge(isUploaded: isUploaded)
-                if case let .collection(value) = item, value.kind == .podcast { Text("Podcast").font(.caption).foregroundStyle(.secondary) }
-                if case let .track(track) = item, track.contentKind == .podcastEpisode { Text("Episode").font(.caption).foregroundStyle(.secondary) }
-                Text(item.subtitle ?? (isArtist ? AppLocalization.text("Artist") : ""))
-                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+        if compact, case let .track(track) = item {
+            HStack(spacing: 10) {
+                primaryButton
+                Menu { menuActions } label: { Image(systemName: "ellipsis.circle") }
+                    .menuStyle(.borderlessButton).fixedSize()
+                    .accessibilityLabel("Actions for \(track.title)")
+                    .help("Song Actions")
             }
-            .frame(width: 176, alignment: .topLeading)
-            .contentShape(Rectangle())
+        } else {
+            primaryButton
+        }
+    }
+
+    private var primaryButton: some View {
+        Button { session.activate(item) } label: {
+            if compact, case let .track(track) = item {
+                HStack(spacing: 12) {
+                    ArtworkView(url: artworkURL, size: 40, videoID: trackID)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 5) {
+                            Text(track.title).font(.headline).lineLimit(1)
+                            ExplicitContentBadge(track: track)
+                            ContentOriginBadge(isUploaded: isUploaded)
+                        }
+                        let kind = track.contentKind == .podcastEpisode ? AppLocalization.text("Episode") : nil
+                        Text([kind, track.artist, track.album].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    if let duration = track.duration {
+                        Text(playbackTime(duration)).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 4).contentShape(Rectangle())
+            } else {
+                cardLabel
+            }
         }
         .buttonStyle(.plain)
         .focused($isFocused)
@@ -263,6 +293,7 @@ private struct MusicCard: View {
         .onHover { isHovered = $0 }
         .help([item.title, item.subtitle].compactMap { $0 }.joined(separator: " — "))
         .accessibilityLabel([item.title, item.subtitle, explicitLabel].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue(compact ? rowDetails : "")
         .accessibilityHint(isTrack ? "Play song" : "Open collection")
         .accessibilityActions {
             if case let .track(track) = item {
@@ -276,29 +307,67 @@ private struct MusicCard: View {
                 Button("Start Radio") { session.startRadio(from: collection) }
             }
         }
-        .contextMenu {
-            switch item {
-            case let .track(track): MusicLinkActions(track: track)
-            case let .collection(collection): MusicLinkActions(collection: collection)
-            case .browse: EmptyView()
-            }
-            Button(isTrack ? "Play" : "Open") { session.activate(item) }
-            if case let .track(track) = item {
-                Button("Play Next") { session.playNext([track]) }
-                Button("Add to Queue") { session.addToQueue([track]) }
-                if track.isCatalogSong { Button("Start Radio") { session.startRadio(from: track) } }
-                LibraryTrackActions(session: session, tracks: [track], presentEditor: presentEditor)
-                TrackMetadataActions(track: track, session: session)
-            } else if case let .collection(collection) = item {
-                LocalCollectionActions(session: session, collection: collection)
-                if !collection.isUploaded && collection.kind != .podcast && collection.radioPlaylistID != nil {
-                    Button("Start Radio") { session.startRadio(from: collection) }
+        .contextMenu { menuActions }
+    }
+
+    private var cardLabel: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            ArtworkView(url: artworkURL, isArtist: isArtist, videoID: trackID)
+                .overlay(alignment: .bottomTrailing) {
+                    if isHovered || isFocused {
+                        Image(systemName: isTrack ? "play.fill" : "arrow.up.forward")
+                            .font(.body.weight(.semibold))
+                            .frame(width: 32, height: 32)
+                            .background {
+                                if reduceTransparency { Circle().fill(Color(nsColor: .windowBackgroundColor)) }
+                                else { Circle().fill(.regularMaterial) }
+                            }
+                            .padding(9)
+                            .accessibilityHidden(true)
+                    }
                 }
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(item.title).font(.headline).lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if case let .track(track) = item { ExplicitContentBadge(track: track) }
+            }
+            ContentOriginBadge(isUploaded: isUploaded)
+            if case let .collection(value) = item, value.kind == .podcast { Text("Podcast").font(.caption).foregroundStyle(.secondary) }
+            if case let .track(track) = item, track.contentKind == .podcastEpisode { Text("Episode").font(.caption).foregroundStyle(.secondary) }
+            Text(item.subtitle ?? (isArtist ? AppLocalization.text("Artist") : ""))
+                .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+        }
+        .frame(width: 176, alignment: .topLeading)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private var menuActions: some View {
+        switch item {
+        case let .track(track): MusicLinkActions(track: track)
+        case let .collection(collection): MusicLinkActions(collection: collection)
+        case .browse: EmptyView()
+        }
+        Button(isTrack ? "Play" : "Open") { session.activate(item) }
+        if case let .track(track) = item {
+            Button("Play Next") { session.playNext([track]) }
+            Button("Add to Queue") { session.addToQueue([track]) }
+            if track.isCatalogSong { Button("Start Radio") { session.startRadio(from: track) } }
+            LibraryTrackActions(session: session, tracks: [track], presentEditor: presentEditor)
+            TrackMetadataActions(track: track, session: session)
+        } else if case let .collection(collection) = item {
+            LocalCollectionActions(session: session, collection: collection)
+            if !collection.isUploaded && collection.kind != .podcast && collection.radioPlaylistID != nil {
+                Button("Start Radio") { session.startRadio(from: collection) }
             }
         }
     }
 
     private var isTrack: Bool { if case .track = item { true } else { false } }
+    private var rowDetails: String {
+        guard case let .track(track) = item else { return "" }
+        let kind = track.contentKind == .podcastEpisode ? AppLocalization.text("Episode") : nil
+        return [kind, track.album, track.duration.map(playbackTime)].compactMap { $0 }.joined(separator: ", ")
+    }
     private var isUploaded: Bool {
         switch item {
         case let .track(track): track.origin == .upload

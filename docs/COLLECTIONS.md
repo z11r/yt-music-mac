@@ -1,5 +1,11 @@
 # Playing collections
 
+In search results, listening history and artist pages, a section containing
+only tracks shows a row per entry. The row shows the supplied artist, album
+and duration. Use its action menu for queueing, sharing, credits and other
+actions available for that recording. Collections and mixed sections keep
+their artwork cards.
+
 Play All loads the remaining pages of a playlist, album, or liked-song
 collection, then replaces the queue and starts playback in collection order.
 Shuffle All loads the same songs and shuffles every queue entry, including the

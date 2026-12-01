@@ -1082,3 +1082,5 @@
 "The saved custom accent is unsupported. It is retained until you explicitly replace it with Apply." = "L’accentuation personnalisée enregistrée n’est pas prise en charge. Elle est conservée jusqu’à son remplacement explicite avec Appliquer.";
 
 "Apply" = "Appliquer";
+"Actions for %@" = "Actions pour %@";
+"Song Actions" = "Actions du morceau";

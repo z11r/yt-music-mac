@@ -1082,3 +1082,5 @@
 "The saved custom accent is unsupported. It is retained until you explicitly replace it with Apply." = "The saved custom accent is unsupported. It is retained until you explicitly replace it with Apply.";
 
 "Apply" = "Apply";
+"Actions for %@" = "Actions for %@";
+"Song Actions" = "Song Actions";
