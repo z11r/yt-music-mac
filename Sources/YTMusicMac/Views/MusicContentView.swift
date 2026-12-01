@@ -241,7 +241,7 @@ private struct MusicCard: View {
             HStack(spacing: 10) {
                 primaryButton
                 Menu { menuActions } label: { Image(systemName: "ellipsis.circle") }
-                    .menuStyle(.borderlessButton).fixedSize()
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .accessibilityLabel("Actions for \(track.title)")
                     .help("Song Actions")
             }
@@ -342,11 +342,6 @@ private struct MusicCard: View {
     }
 
     @ViewBuilder private var menuActions: some View {
-        switch item {
-        case let .track(track): MusicLinkActions(track: track)
-        case let .collection(collection): MusicLinkActions(collection: collection)
-        case .browse: EmptyView()
-        }
         Button(isTrack ? "Play" : "Open") { session.activate(item) }
         if case let .track(track) = item {
             Button("Play Next") { session.playNext([track]) }
@@ -354,7 +349,9 @@ private struct MusicCard: View {
             if track.isCatalogSong { Button("Start Radio") { session.startRadio(from: track) } }
             LibraryTrackActions(session: session, tracks: [track], presentEditor: presentEditor)
             TrackMetadataActions(track: track, session: session)
+            MusicLinkActions(track: track)
         } else if case let .collection(collection) = item {
+            MusicLinkActions(collection: collection)
             LocalCollectionActions(session: session, collection: collection)
             if !collection.isUploaded && collection.kind != .podcast && collection.radioPlaylistID != nil {
                 Button("Start Radio") { session.startRadio(from: collection) }
@@ -484,29 +481,25 @@ private struct CollectionTracksView: View {
                         TrackMetadataActions(track: row.track, session: session)
                         reorderActions(for: [row.id])
                     }
-                }.width(min: 190, ideal: 380)
+                }.width(min: 190, ideal: 300)
                 TableColumn("Time") { row in
                     Text(row.track.duration.map(playbackTime) ?? "—")
                         .monospacedDigit().foregroundStyle(.secondary)
                 }.width(55)
+                TableColumn("Actions") { row in
+                    Menu { songActions(for: [row.track], ids: [row.id]) } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .accessibilityLabel("Actions for \(row.track.title)")
+                    .help("Song Actions")
+                }.width(60)
             }
             .accessibilityLabel("Songs in \(session.destination.title)")
             .contextMenu(forSelectionType: Int.self) { ids in
                 let tracks = rows.filter { ids.contains($0.id) }.map(\.track)
                 if !tracks.isEmpty {
-                    Button("Play") { session.playTracks(tracks) }
-                    Button("Play Next") { session.playNext(tracks) }
-                    Button("Add to Queue") { session.addToQueue(tracks) }
-                    if tracks.count == 1, let track = tracks.first { MusicLinkActions(track: track) }
-                    if tracks.count == 1, let track = tracks.first {
-                        if track.isCatalogSong { Button("Start Radio") { session.startRadio(from: track) } }
-                    }
-                    LibraryTrackActions(session: session, tracks: tracks, presentEditor: presentEditor)
-                    if tracks.count == 1, let track = tracks.first {
-                        TrackMetadataActions(track: track, session: session)
-                    }
-                    removalAction(for: ids)
-                    reorderActions(for: ids)
+                    songActions(for: tracks, ids: ids)
                 }
             } primaryAction: { ids in
                 if let first = rows.firstIndex(where: { ids.contains($0.id) }) {
@@ -527,6 +520,22 @@ private struct CollectionTracksView: View {
         .onChange(of: session.accountGeneration) { showsDescription = false; presentedContributors = nil }
         .onChange(of: page.collectionHeader) { presentedContributors = nil }
         .onChange(of: session.collectionDisplayOrder) { selection.removeAll() }
+    }
+
+    @ViewBuilder private func songActions(for tracks: [Track], ids: Set<Int>) -> some View {
+        Button("Play") { session.playTracks(tracks) }
+        Button("Play Next") { session.playNext(tracks) }
+        Button("Add to Queue") { session.addToQueue(tracks) }
+        if tracks.count == 1, let track = tracks.first, track.isCatalogSong {
+            Button("Start Radio") { session.startRadio(from: track) }
+        }
+        LibraryTrackActions(session: session, tracks: tracks, presentEditor: presentEditor)
+        if tracks.count == 1, let track = tracks.first {
+            TrackMetadataActions(track: track, session: session)
+            MusicLinkActions(track: track)
+        }
+        removalAction(for: ids)
+        reorderActions(for: ids)
     }
 
     private var canQueueCollection: Bool { !allTracks.isEmpty || page.continuation != nil }

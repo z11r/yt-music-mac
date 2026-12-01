@@ -4,7 +4,9 @@ In search results, listening history and artist pages, a section containing
 only tracks shows a row per entry. The row shows the supplied artist, album
 and duration. Use its action menu for queueing, sharing, credits and other
 actions available for that recording. Collections and mixed sections keep
-their artwork cards.
+their artwork cards. In a collection or the saved-song library, each row
+has an Actions menu for that entry. Use the selection’s context menu to act
+on several songs together.
 
 Play All loads the remaining pages of a playlist, album, or liked-song
 collection, then replaces the queue and starts playback in collection order.
