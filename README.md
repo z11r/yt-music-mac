@@ -2,9 +2,16 @@
 
 A native YouTube Music player for macOS.
 
-Local prototype. The native interface, browsing client, playback bridge, and
-queue are implemented. Signed-in playback and the compatibility matrix are
-still being validated. There is no signed public download yet.
+**[Download YT Music for Mac](https://github.com/z11r/yt-music-mac/releases/download/v0.1.0-preview.1/YT-Music-for-Mac-0.1.0-1-universal-preview.dmg)** for Intel and Apple silicon. Open the disk image, drag the app to **Applications**, then open it there.
+
+This preview uses an ad-hoc signature. If macOS cannot verify the developer,
+try opening the app once, then choose **Open Anyway** in **System Settings →
+Privacy & Security** if you trust the download. Managed Macs may restrict this
+option. [Apple's first-open guide](https://support.apple.com/en-us/102445)
+
+The [preview release](https://github.com/z11r/yt-music-mac/releases/tag/v0.1.0-preview.1)
+includes the checksum, matching source, and known limitations. The main branch
+documents the earlier player foundation.
 
 The app includes search, discovery, collection pages, an editable queue,
 shuffle/repeat, a mini-player, and menu bar controls. Google sign-in uses the
